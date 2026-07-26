@@ -4,12 +4,19 @@
 # Claude Code shape {"message":{"role","content":[blocks]}}.
 set -eu
 
-HOOK="./hooks/paarth-distill.sh"
+HOOK="$(cd "$(dirname "$0")/.." && pwd)/hooks/paarth-distill.sh"
 [[ -x "$HOOK" ]] || { echo "FAIL: hook not executable"; exit 1; }
 
 TMPHOME=$(mktemp -d)
 TMP_TRANSCRIPT=$(mktemp)
-trap 'rm -rf "$TMPHOME" "$TMP_TRANSCRIPT" CLAUDE.md.paarth-proposed' EXIT
+# The hook writes $PWD/CLAUDE.md.paarth-proposed, so run it from a throwaway
+# workdir — never the repo root, whose proposal file belongs to the user.
+TMPWORK=$(mktemp -d)
+trap 'rm -rf "$TMPHOME" "$TMP_TRANSCRIPT" "$TMPWORK"' EXIT
+
+REPO_CLAUDE_MD="$(cd "$(dirname "$0")/.." && pwd)/CLAUDE.md"
+[[ -f "$REPO_CLAUDE_MD" ]] && cp "$REPO_CLAUDE_MD" "$TMPWORK/CLAUDE.md"
+cd "$TMPWORK"
 
 cat > "$TMP_TRANSCRIPT" <<'EOF'
 {"role":"user","content":"no, don't use mocks in these tests"}

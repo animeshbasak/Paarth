@@ -3,7 +3,8 @@
   "version": "4.0.0",
   "description": "Self-improving Claude Code router with learning loop, full hook lifecycle, and cost-aware routing.",
   "scripts": {
-    "test": "for t in test/test-*.sh; do bash \"$t\" || exit 1; done",
+    "test": "python3 test/run-ci.py",
+    "test:all": "for t in test/test-*.sh; do bash \"$t\" || exit 1; done",
     "bench": "bash bench/run.sh",
     "install:local": "bash install.sh"
   },
