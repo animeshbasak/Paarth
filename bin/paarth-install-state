@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""
+paarth-install-state — manifest-driven install fingerprint, drift check, and repair.
+
+The ECC-inspired install-state layer for paarth. Reads manifests/install-modules.json
+to know WHAT paarth installs into a target root, then:
+
+  adopt   — fingerprint the current install (as it exists on disk) into
+            <root>/paarth-install-state.json. Non-destructive: only writes the
+            state file; never touches installed files. This is the migration path
+            for existing (state-less) installs.
+  doctor  — read-only diff of state vs disk: OK / MODIFIED / MISSING / DRIFTED.
+            Exits 1 if any drift, 0 if clean.
+  repair  — restore MODIFIED/MISSING copy-files from the repo source; recreate
+            missing symlinks. --dry-run prints the plan without writing.
+  print   — dump the current state file.
+
+Every subcommand accepts --root DIR (target install root, default ~/.claude) and
+--repo DIR (paarth repo source, default: the repo this script lives in). Tests pass
+a temp --root so the live ~/.claude install is never touched.
+
+Dependency-free: Python stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
+MANIFEST = REPO_ROOT / "manifests" / "install-modules.json"
+STATE_BASENAME = "paarth-install-state.json"
+PAARTH_VERSION = "4.0.0"
+
+
+# ── manifest expansion ────────────────────────────────────────────────────────
+
+def load_manifest(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def expand_module(repo: Path, module_id: str, module: dict) -> list[dict]:
+    """Expand a module's install rules into concrete {source, dest, mode} entries.
+
+    source/dest are strings relative to repo/root respectively. Only entries whose
+    source exists in the repo are emitted (the manifest is the source of truth for
+    what CAN be installed; adopt further filters by what actually exists in root)."""
+    entries: list[dict] = []
+    for rule in module.get("install", []):
+        glob = rule["glob"]
+        dest_dir = rule.get("dest_dir", ".")
+        mode = rule.get("mode", "copy")
+        require_file = rule.get("require_file")
+        # glob is repo-relative; split into parent + pattern for Path.glob
+        gpath = Path(glob)
+        parent = repo / gpath.parent
+        pattern = gpath.name
+        if not parent.exists():
+            continue
+        for src in sorted(parent.glob(pattern)):
+            if require_file and not (src / require_file).exists():
+                continue
+            src_rel = src.relative_to(repo).as_posix()
+            dest_rel = (Path(dest_dir) / src.name).as_posix()
+            entries.append({
+                "module": module_id,
+                "source": src_rel,
+                "dest": dest_rel,
+                "mode": mode,
+            })
+    return entries
+
+
+def all_entries(repo: Path, manifest: dict, modules_filter=None) -> list[dict]:
+    out: list[dict] = []
+    for mid, module in manifest.get("modules", {}).items():
+        if modules_filter and mid not in modules_filter:
+            continue
+        out.extend(expand_module(repo, mid, module))
+    return out
+
+
+# ── hashing / state ───────────────────────────────────────────────────────────
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def state_path(root: Path) -> Path:
+    return root / STATE_BASENAME
+
+
+def load_state(root: Path) -> dict:
+    p = state_path(root)
+    if not p.exists():
+        raise SystemExit(f"no install-state at {p} — run `paarth-install-state adopt --root {root}` first")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+# ── subcommands ───────────────────────────────────────────────────────────────
+
+def cmd_adopt(args) -> int:
+    repo = Path(args.repo).resolve()
+    root = Path(args.root).resolve()
+    manifest = load_manifest(Path(args.manifest))
+    entries = all_entries(repo, manifest, args.modules)
+
+    recorded = []
+    skipped_absent = 0
+    for e in entries:
+        dest = root / e["dest"]
+        if not dest.exists() and not dest.is_symlink():
+            skipped_absent += 1
+            continue
+        rec = dict(e)
+        if e["mode"] == "copy":
+            # Only hash regular files (dirs copied wholesale are rare here)
+            if dest.is_file():
+                rec["sha256"] = sha256_file(dest)
+            else:
+                rec["sha256"] = None
+        else:  # link
+            if dest.is_symlink():
+                rec["link_target"] = os.path.realpath(dest)
+            else:
+                # installed as a copy fallback (ln failed at install time)
+                rec["mode"] = "link-copy"
+                rec["link_target"] = None
+        recorded.append(rec)
+
+    state = {
+        "schema": "paarth.install-state.v1",
+        "installed_at": datetime.now(timezone.utc).isoformat(),
+        "paarth_version": PAARTH_VERSION,
+        "target": args.target,
+        "root": str(root),
+        "source_repo": str(repo),
+        "profile": args.profile,
+        "files": recorded,
+    }
+    sp = state_path(root)
+    sp.parent.mkdir(parents=True, exist_ok=True)
+    sp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    print(f"adopted {len(recorded)} files into {sp} ({skipped_absent} manifest entries not present on disk)")
+    return 0
+
+
+def classify(root: Path, repo: Path, rec: dict) -> str:
+    dest = root / rec["dest"]
+    mode = rec["mode"]
+    if mode in ("copy",):
+        if not dest.exists():
+            return "MISSING"
+        if dest.is_file() and rec.get("sha256"):
+            return "OK" if sha256_file(dest) == rec["sha256"] else "MODIFIED"
+        return "OK"
+    if mode in ("link",):
+        if not (dest.exists() or dest.is_symlink()):
+            return "MISSING"
+        if not dest.is_symlink():
+            return "DRIFTED"  # expected symlink, found a real file/dir
+        want = rec.get("link_target")
+        if want and os.path.realpath(dest) != want:
+            return "DRIFTED"
+        return "OK"
+    if mode in ("link-copy",):
+        return "OK" if (dest.exists() or dest.is_symlink()) else "MISSING"
+    return "OK"
+
+
+def cmd_doctor(args) -> int:
+    root = Path(args.root).resolve()
+    repo = Path(args.repo).resolve()
+    state = load_state(root)
+    results = []
+    for rec in state["files"]:
+        results.append((classify(root, repo, rec), rec))
+
+    counts: dict[str, int] = {}
+    for status, _ in results:
+        counts[status] = counts.get(status, 0) + 1
+
+    problems = [r for r in results if r[0] != "OK"]
+    if args.json:
+        print(json.dumps({
+            "root": str(root),
+            "counts": counts,
+            "problems": [{"status": s, "dest": r["dest"], "module": r["module"]} for s, r in problems],
+        }, indent=2))
+    else:
+        for status, rec in results:
+            if status != "OK" or args.verbose:
+                mark = "✓" if status == "OK" else "✗"
+                print(f"  {mark} {status:9} {rec['dest']}  [{rec['module']}]")
+        summary = ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
+        print(f"\ndoctor: {len(results)} tracked files — {summary}")
+        if problems:
+            print(f"  {len(problems)} problem(s). Run `paarth-repair --root {root}` to restore.")
+        else:
+            print("  install healthy.")
+    return 1 if problems else 0
+
+
+def cmd_repair(args) -> int:
+    root = Path(args.root).resolve()
+    repo = Path(args.repo).resolve()
+    state = load_state(root)
+    plan = []
+    for rec in state["files"]:
+        status = classify(root, repo, rec)
+        if status == "OK":
+            continue
+        plan.append((status, rec))
+
+    if not plan:
+        print("nothing to repair — install healthy.")
+        return 0
+
+    for status, rec in plan:
+        src = repo / rec["source"]
+        dest = root / rec["dest"]
+        action = f"{status}: restore {rec['dest']} from {rec['source']}"
+        if args.dry_run:
+            print(f"  [dry-run] {action}")
+            continue
+        if not src.exists():
+            print(f"  SKIP (source gone): {rec['dest']}")
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if rec["mode"] == "copy":
+            if dest.exists() or dest.is_symlink():
+                dest.unlink()
+            shutil.copy2(src, dest)
+        else:  # link / link-copy
+            if dest.exists() or dest.is_symlink():
+                if dest.is_dir() and not dest.is_symlink():
+                    shutil.rmtree(dest)
+                else:
+                    dest.unlink()
+            try:
+                dest.symlink_to(src)
+            except OSError:
+                if src.is_dir():
+                    shutil.copytree(src, dest)
+                else:
+                    shutil.copy2(src, dest)
+        print(f"  repaired: {rec['dest']}")
+    print(f"\nrepaired {len(plan)} file(s)." if not args.dry_run else f"\n{len(plan)} file(s) would be repaired.")
+    return 0
+
+
+def cmd_print(args) -> int:
+    root = Path(args.root).resolve()
+    print(json.dumps(load_state(root), indent=2))
+    return 0
+
+
+# ── cli ───────────────────────────────────────────────────────────────────────
+
+def default_root() -> str:
+    return os.environ.get("PAARTH_INSTALL_ROOT", str(Path.home() / ".claude"))
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="paarth-install-state", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def common(sp):
+        sp.add_argument("--root", default=default_root(), help="target install root (default ~/.claude)")
+        sp.add_argument("--repo", default=str(REPO_ROOT), help="paarth repo source root")
+
+    a = sub.add_parser("adopt", help="fingerprint current install into state")
+    common(a)
+    a.add_argument("--manifest", default=str(MANIFEST))
+    a.add_argument("--modules", nargs="*", default=None, help="limit to these module ids")
+    a.add_argument("--target", default="claude-home")
+    a.add_argument("--profile", default="standard")
+    a.set_defaults(func=cmd_adopt)
+
+    d = sub.add_parser("doctor", help="diff state vs disk (read-only)")
+    common(d)
+    d.add_argument("--json", action="store_true")
+    d.add_argument("--verbose", action="store_true", help="list OK files too")
+    d.set_defaults(func=cmd_doctor)
+
+    r = sub.add_parser("repair", help="restore drifted/missing files from repo")
+    common(r)
+    r.add_argument("--dry-run", action="store_true")
+    r.set_defaults(func=cmd_repair)
+
+    pr = sub.add_parser("print", help="dump the state file")
+    common(pr)
+    pr.set_defaults(func=cmd_print)
+    return p
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# paarth-repair — thin wrapper: restore drifted/missing installed files from the repo.
+# All args forwarded to `paarth-install-state repair` (see that tool for flags:
+#   --root DIR  --repo DIR  --dry-run).
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "$DIR/paarth-install-state" repair "$@"

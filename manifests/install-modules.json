@@ -1,0 +1,57 @@
+{
+  "schema": "paarth.install-modules.v1",
+  "_comment": "Declarative map of what paarth installs into a target. Each module lists install rules (glob -> dest_dir, copy|link). paarth-install-state expands these to fingerprint an install; paarth-doctor/paarth-repair diff and restore against the fingerprint. install.sh remains the live installer for now; wiring it to emit state from this manifest is the review-gated integration step (see docs/plans/2026-07-25-paarth-x-ecc-evolution.md loose-end register).",
+  "modules": {
+    "hooks-runtime": {
+      "description": "PreToolUse/SessionStart/Stop lifecycle hooks copied into the target root.",
+      "install": [
+        {"glob": "hooks/paarth-*.py", "dest_dir": ".", "mode": "copy"},
+        {"glob": "hooks/paarth-*.sh", "dest_dir": ".", "mode": "copy"}
+      ],
+      "targets": ["claude-home"],
+      "dependencies": [],
+      "defaultInstall": true,
+      "stability": "stable"
+    },
+    "agents": {
+      "description": "Specialized subagents (paarth-brain + personas) copied into <root>/agents/.",
+      "install": [
+        {"glob": "agents/*.md", "dest_dir": "agents", "mode": "copy"}
+      ],
+      "targets": ["claude-home"],
+      "dependencies": [],
+      "defaultInstall": true,
+      "stability": "stable"
+    },
+    "skills-core": {
+      "description": "Core router + engineering skills symlinked into <root>/skills/.",
+      "install": [
+        {"glob": "skills/*", "dest_dir": "skills", "mode": "link", "type": "dir", "require_file": "SKILL.md"}
+      ],
+      "targets": ["claude-home"],
+      "dependencies": [],
+      "defaultInstall": true,
+      "stability": "stable"
+    },
+    "commands": {
+      "description": "Slash-command entrypoints symlinked into <root>/commands/.",
+      "install": [
+        {"glob": "commands/*", "dest_dir": "commands", "mode": "link"}
+      ],
+      "targets": ["claude-home"],
+      "dependencies": [],
+      "defaultInstall": true,
+      "stability": "stable"
+    },
+    "rules-core": {
+      "description": "Always-on discipline rules (rules/core/*) — installed once the rules layer lands (Phase 3).",
+      "install": [
+        {"glob": "rules/core/*.md", "dest_dir": "rules/paarth/core", "mode": "copy"}
+      ],
+      "targets": ["claude-home"],
+      "dependencies": [],
+      "defaultInstall": true,
+      "stability": "beta"
+    }
+  }
+}

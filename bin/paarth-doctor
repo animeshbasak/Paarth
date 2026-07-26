@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# paarth-doctor — thin wrapper: diagnose install drift against the recorded state.
+# All args forwarded to `paarth-install-state doctor` (see that tool for flags:
+#   --root DIR  --repo DIR  --json  --verbose).
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec python3 "$DIR/paarth-install-state" doctor "$@"
