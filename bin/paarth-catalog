@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""paarth-catalog — count skills/agents on disk, catch README count drift.
+
+Usage:
+  bin/paarth-catalog            print disk counts (skills, agents)
+  bin/paarth-catalog --check    exit 1 if README.md's stated counts differ from disk
+  bin/paarth-catalog --write    rewrite README.md's count strings to match disk
+
+Disk counts:
+  skills = directories directly under skills/ that contain a SKILL.md
+  agents = *.md files directly under agents/
+
+README patterns recognized (total-count references only; per-category
+subset counts like "20 `income:*` skills" are intentionally left alone):
+  - "<N> playbooks ("skills")"
+  - "**<N> skills**"
+  - "| **Skills routed** | <N> |"
+  - "skills/         <N> skills"
+  - "<N> skills is a lot"
+  - "**<N> agents**"
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+README = ROOT / "README.md"
+
+
+def count_skills():
+    skills_dir = ROOT / "skills"
+    if not skills_dir.is_dir():
+        return 0
+    return sum(
+        1 for p in skills_dir.iterdir()
+        if p.is_dir() and (p / "SKILL.md").exists()
+    )
+
+
+def count_agents():
+    agents_dir = ROOT / "agents"
+    if not agents_dir.is_dir():
+        return 0
+    return sum(1 for p in agents_dir.glob("*.md") if p.is_file())
+
+
+# Each pattern captures exactly one numeric group to compare/rewrite.
+# "kind" selects which disk count it must match.
+PATTERNS = [
+    ("playbooks", re.compile(r'(\d+)(\s+playbooks\s*\(\s*"skills"\s*\))'), "skills"),
+    ("bold-skills", re.compile(r'(\*\*)(\d+)(\s+skills\*\*)'), "skills"),
+    ("skills-table-row", re.compile(r'(\*\*Skills routed\*\*\s*\|\s*)(\d+)(\s*\|)'), "skills"),
+    ("tree-listing", re.compile(r'(skills/\s+)(\d+)(\s+skills\b)'), "skills"),
+    ("skills-is-a-lot", re.compile(r'(\d+)(\s+skills is a lot)'), "skills"),
+    ("bold-agents", re.compile(r'(\*\*)(\d+)(\s+agents\*\*)'), "agents"),
+]
+
+
+def find_mismatches(text, actual):
+    mismatches = []
+    for name, pattern, kind in PATTERNS:
+        expected = actual[kind]
+        for m in pattern.finditer(text):
+            groups = m.groups()
+            num_str = next(g for g in groups if g is not None and g.strip().isdigit())
+            if int(num_str) != expected:
+                line_no = text.count("\n", 0, m.start()) + 1
+                mismatches.append({
+                    "pattern": name,
+                    "kind": kind,
+                    "line": line_no,
+                    "found": int(num_str),
+                    "expected": expected,
+                    "text": m.group(0),
+                })
+    return mismatches
+
+
+def rewrite(text, actual):
+    def make_sub(kind):
+        def _sub(m):
+            groups = list(m.groups())
+            for i, g in enumerate(groups):
+                if g is not None and g.strip().isdigit():
+                    groups[i] = str(actual[kind])
+            return "".join(g if g is not None else "" for g in groups)
+        return _sub
+
+    for name, pattern, kind in PATTERNS:
+        text = pattern.sub(make_sub(kind), text)
+    return text
+
+
+def main():
+    args = sys.argv[1:]
+    check = "--check" in args
+    write = "--write" in args
+
+    actual = {"skills": count_skills(), "agents": count_agents()}
+
+    if not README.exists():
+        print(f"paarth-catalog: {README} not found", file=sys.stderr)
+        return 1
+
+    text = README.read_text(encoding="utf-8")
+
+    if write:
+        new_text = rewrite(text, actual)
+        if new_text != text:
+            README.write_text(new_text, encoding="utf-8")
+            print(f"paarth-catalog: README.md updated — skills={actual['skills']} agents={actual['agents']}")
+        else:
+            print("paarth-catalog: README.md already matches disk — no changes")
+        return 0
+
+    mismatches = find_mismatches(text, actual)
+
+    if check:
+        if mismatches:
+            print(f"paarth-catalog: {len(mismatches)} drift(s) found")
+            for mm in mismatches:
+                print(f"  README.md:{mm['line']}  [{mm['pattern']}] found {mm['found']}, disk has {mm['expected']} {mm['kind']}")
+                print(f"    {mm['text'].strip()}")
+            return 1
+        print(f"paarth-catalog: README.md counts match disk (skills={actual['skills']}, agents={actual['agents']})")
+        return 0
+
+    print(f"skills on disk: {actual['skills']}")
+    print(f"agents on disk: {actual['agents']}")
+    if mismatches:
+        print(f"README.md drift: {len(mismatches)} mismatch(es) (run --check for details, --write to fix)")
+    else:
+        print("README.md: counts match disk")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

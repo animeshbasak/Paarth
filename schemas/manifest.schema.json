@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://paarth.dev/schemas/manifest.schema.json",
+  "title": "PAARTH Install Manifest",
+  "description": "Reference shape for the Phase-2 manifests/install-modules.json and manifests/install-profiles.json. Not yet enforced by bin/paarth-validate (no manifest files exist until Phase 2).",
+  "type": "object",
+  "required": ["modules", "profiles"],
+  "properties": {
+    "modules": {
+      "type": "object",
+      "description": "Keyed by module id, e.g. core-router, skills-core, hooks-runtime.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["paths", "targets"],
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "targets": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "defaultInstall": {
+            "type": "boolean"
+          },
+          "stability": {
+            "type": "string",
+            "enum": ["stable", "beta", "experimental"]
+          }
+        }
+      }
+    },
+    "profiles": {
+      "type": "object",
+      "description": "Keyed by profile name, e.g. minimal, standard, full. Value is the ordered list of module ids.",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    }
+  },
+  "additionalProperties": true
+}

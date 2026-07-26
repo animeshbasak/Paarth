@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "paarth.install-state.v1",
+  "title": "paarth install-state",
+  "description": "Fingerprint of a paarth install into a target root, written by `paarth-install-state adopt` and read by paarth-doctor / paarth-repair. Records every paarth-owned file so drift is detectable and repairable, and uninstall can remove exactly what paarth placed.",
+  "type": "object",
+  "required": ["schema", "root", "files"],
+  "properties": {
+    "schema": {"const": "paarth.install-state.v1"},
+    "installed_at": {"type": "string", "format": "date-time"},
+    "paarth_version": {"type": "string"},
+    "target": {"type": "string"},
+    "root": {"type": "string"},
+    "source_repo": {"type": "string"},
+    "profile": {"type": "string"},
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["module", "source", "dest", "mode"],
+        "properties": {
+          "module": {"type": "string"},
+          "source": {"type": "string", "description": "repo-relative source path"},
+          "dest": {"type": "string", "description": "root-relative install path"},
+          "mode": {"enum": ["copy", "link", "link-copy"]},
+          "sha256": {"type": ["string", "null"]},
+          "link_target": {"type": ["string", "null"]}
+        }
+      }
+    }
+  }
+}

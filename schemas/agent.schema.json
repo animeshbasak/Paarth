@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://paarth.dev/schemas/agent.schema.json",
+  "title": "PAARTH Agent Frontmatter",
+  "description": "YAML frontmatter contract for agents/*.md. Reference for docs and for bin/paarth-validate's pure-Python checker.",
+  "type": "object",
+  "required": ["name", "description"],
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string",
+      "enum": ["haiku", "sonnet", "opus"]
+    },
+    "tools": {
+      "description": "Claude Code accepts either a YAML list or a comma-separated string here.",
+      "type": ["array", "string"]
+    },
+    "hooks": {
+      "type": "object",
+      "description": "Per-agent hook overrides, keyed by lifecycle event. Shape mirrors hooks.schema.json but is not deep-validated here."
+    },
+    "color": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

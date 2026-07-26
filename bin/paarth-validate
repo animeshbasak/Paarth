@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""paarth-validate — schema-validate skill/agent frontmatter and hooks/hooks.json.
+
+Pure stdlib + PyYAML (no jsonschema dependency). Walks:
+  - skills/*/SKILL.md   against schemas/skill.schema.json
+  - agents/*.md         against schemas/agent.schema.json
+  - hooks/hooks.json    against schemas/hooks.schema.json
+
+Usage:
+  bin/paarth-validate           human-readable PASS/FAIL per file + summary
+  bin/paarth-validate --json    machine-readable JSON report
+
+Exit 0 if every file validates, 1 otherwise.
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError:
+    print("paarth-validate: PyYAML is required (pip install pyyaml)", file=sys.stderr)
+    sys.exit(1)
+
+ROOT = Path(__file__).resolve().parent.parent
+SCHEMAS_DIR = ROOT / "schemas"
+
+FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?\n)---\s*\n", re.DOTALL)
+
+
+def load_schema(name):
+    with open(SCHEMAS_DIR / name, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def parse_frontmatter(text):
+    m = FRONTMATTER_RE.match(text)
+    if not m:
+        return None, "no YAML frontmatter block found (expected leading --- ... ---)"
+    try:
+        data = yaml.safe_load(m.group(1))
+    except yaml.YAMLError as e:
+        return None, f"YAML parse error: {e}"
+    if not isinstance(data, dict):
+        return None, "frontmatter did not parse to a mapping"
+    return data, None
+
+
+def check_type(value, type_spec):
+    types = type_spec if isinstance(type_spec, list) else [type_spec]
+    for t in types:
+        if t == "string" and isinstance(value, str):
+            return True
+        if t == "integer" and isinstance(value, int) and not isinstance(value, bool):
+            return True
+        if t == "number" and isinstance(value, (int, float)) and not isinstance(value, bool):
+            return True
+        if t == "boolean" and isinstance(value, bool):
+            return True
+        if t == "array" and isinstance(value, list):
+            return True
+        if t == "object" and isinstance(value, dict):
+            return True
+        if t == "null" and value is None:
+            return True
+    return False
+
+
+def validate_value(schema, value, path, errors):
+    type_spec = schema.get("type")
+    if type_spec and not check_type(value, type_spec):
+        errors.append(f"{path}: expected type {type_spec}, got {type(value).__name__}")
+        return
+    enum = schema.get("enum")
+    if enum is not None and value not in enum:
+        errors.append(f"{path}: value {value!r} not in allowed {enum}")
+    if isinstance(value, dict) and ("properties" in schema or "required" in schema or "additionalProperties" in schema):
+        validate_object(schema, value, path, errors)
+    if isinstance(value, list) and "items" in schema:
+        item_schema = schema["items"]
+        for i, item in enumerate(value):
+            validate_value(item_schema, item, f"{path}[{i}]", errors)
+
+
+def validate_object(schema, data, path, errors):
+    if not isinstance(data, dict):
+        errors.append(f"{path}: expected object, got {type(data).__name__}")
+        return
+    for key in schema.get("required", []):
+        if key not in data:
+            errors.append(f"{path}: missing required field '{key}'")
+    props = schema.get("properties", {})
+    additional = schema.get("additionalProperties")
+    for key, value in data.items():
+        if key in props:
+            validate_value(props[key], value, f"{path}.{key}", errors)
+        elif isinstance(additional, dict):
+            validate_value(additional, value, f"{path}.{key}", errors)
+        elif additional is False:
+            errors.append(f"{path}.{key}: unexpected field, not allowed by schema")
+
+
+def validate_against_schema(schema, data):
+    errors = []
+    validate_object(schema, data, "$", errors)
+    return errors
+
+
+def check_skills(skill_schema):
+    results = []
+    skills_dir = ROOT / "skills"
+    for skill_dir in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
+        skill_file = skill_dir / "SKILL.md"
+        if not skill_file.exists():
+            continue
+        rel = str(skill_file.relative_to(ROOT))
+        text = skill_file.read_text(encoding="utf-8")
+        data, err = parse_frontmatter(text)
+        if err:
+            results.append({"path": rel, "ok": False, "errors": [err]})
+            continue
+        errors = validate_against_schema(skill_schema, data)
+        results.append({"path": rel, "ok": not errors, "errors": errors})
+    return results
+
+
+def check_agents(agent_schema):
+    results = []
+    agents_dir = ROOT / "agents"
+    for agent_file in sorted(agents_dir.glob("*.md")):
+        rel = str(agent_file.relative_to(ROOT))
+        text = agent_file.read_text(encoding="utf-8")
+        data, err = parse_frontmatter(text)
+        if err:
+            results.append({"path": rel, "ok": False, "errors": [err]})
+            continue
+        errors = validate_against_schema(agent_schema, data)
+        results.append({"path": rel, "ok": not errors, "errors": errors})
+    return results
+
+
+def check_hooks(hooks_schema):
+    results = []
+    hooks_file = ROOT / "hooks" / "hooks.json"
+    if not hooks_file.exists():
+        return results
+    rel = str(hooks_file.relative_to(ROOT))
+    try:
+        data = json.loads(hooks_file.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        results.append({"path": rel, "ok": False, "errors": [f"JSON parse error: {e}"]})
+        return results
+    errors = validate_against_schema(hooks_schema, data)
+    results.append({"path": rel, "ok": not errors, "errors": errors})
+    return results
+
+
+def main():
+    as_json = "--json" in sys.argv[1:]
+
+    skill_schema = load_schema("skill.schema.json")
+    agent_schema = load_schema("agent.schema.json")
+    hooks_schema = load_schema("hooks.schema.json")
+
+    results = []
+    results.extend(check_skills(skill_schema))
+    results.extend(check_agents(agent_schema))
+    results.extend(check_hooks(hooks_schema))
+
+    passed = sum(1 for r in results if r["ok"])
+    failed = sum(1 for r in results if not r["ok"])
+
+    if as_json:
+        print(json.dumps({
+            "results": results,
+            "summary": {"total": len(results), "pass": passed, "fail": failed},
+        }, indent=2))
+    else:
+        for r in results:
+            if r["ok"]:
+                print(f"  PASS  {r['path']}")
+            else:
+                print(f"  FAIL  {r['path']}")
+                for e in r["errors"]:
+                    print(f"          {e}")
+        print("")
+        print("━" * 44)
+        print(f"  Files: {len(results)}   PASS: {passed}   FAIL: {failed}")
+        print("━" * 44)
+
+    return 0 if failed == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://paarth.dev/schemas/skill.schema.json",
+  "title": "PAARTH Skill Frontmatter",
+  "description": "YAML frontmatter contract for skills/*/SKILL.md. Reference for docs and for bin/paarth-validate's pure-Python checker.",
+  "type": "object",
+  "required": ["name", "description"],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Skill identifier, matches the containing directory name."
+    },
+    "description": {
+      "type": "string",
+      "description": "One or two sentences: when to use this skill, key trigger phrases."
+    },
+    "argument-hint": {
+      "type": "string",
+      "description": "Optional usage hint shown when the skill is invoked as a slash command."
+    },
+    "version": {
+      "type": "string"
+    },
+    "license": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "metadata": {
+      "type": "object",
+      "description": "Provenance + lifecycle metadata (backfilled in Phase 5).",
+      "properties": {
+        "origin": {
+          "type": "string",
+          "description": "Where this skill came from, e.g. paarth | superpowers-port | agent-skills-port | community."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "deprecated"]
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}
