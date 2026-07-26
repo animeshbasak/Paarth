@@ -1,6 +1,22 @@
 {
   "$schema": "https://raw.githubusercontent.com/anthropics/claude-code/main/schemas/hooks.json",
   "_comment": "Reference layout — install.sh writes the live config into ~/.claude/settings.json. Edit there for runtime; edit here to update the docs/template.",
+  "_profiles": {
+    "_comment": "Documentation only — not read by install.sh. Maps each hook id (basename of its script, minus .py/.sh) to the PAARTH_HOOK_PROFILE tiers it runs under. 'minimal' keeps the daily-driver footprint small; 'strict' runs everything plus forces local-only egress gating in paarth-safety. A hook id can be forced off in any profile via PAARTH_DISABLED_HOOKS=<id,...> regardless of this table.",
+    "paarth-safety": {
+      "minimal": "destructive-gating-only",
+      "standard": "destructive+gateguard-ask",
+      "strict": "destructive+gateguard-ask+local-only-egress-always-on"
+    },
+    "paarth-session-start": {"minimal": "on", "standard": "on", "strict": "on"},
+    "paarth-tracker": {"minimal": "off", "standard": "on", "strict": "on"},
+    "paarth-distill": {"minimal": "off", "standard": "on", "strict": "on"},
+    "paarth-prompt-submit": {"minimal": "off", "standard": "on", "strict": "on"},
+    "paarth-subagent-stop": {"minimal": "off", "standard": "on", "strict": "on"},
+    "paarth-notification": {"minimal": "off", "standard": "on", "strict": "on"},
+    "paarth-permission": {"minimal": "on", "standard": "on", "strict": "on"},
+    "paarth-precompact": {"minimal": "off", "standard": "on", "strict": "on"}
+  },
   "hooks": {
     "PreToolUse": [
       {

@@ -18,14 +18,39 @@
 #
 # Local-only mode (~/.paarth/local-only present): network egress patterns
 # (curl/wget to non-localhost) are also gated.
+#
+# GateGuard fact-force (Phase 4): the first Edit/Write/MultiEdit/NotebookEdit
+# to an existing file this session that has not been Read (or grepped) first
+# is answered with `ask` (not a hard deny) so it stays non-blocking. New-file
+# creation via Write is never gated. Opt-out: PAARTH_GATEGUARD=off.
+# Per-session read state lives at ~/.paarth/session/<session_id>/read-files.txt.
+#
+# Hook profiles: PAARTH_HOOK_PROFILE=minimal|standard|strict (default standard).
+#   minimal  = destructive gating only, no fact-force
+#   standard = destructive + fact-force ask
+#   strict   = destructive + fact-force + local-only egress gating always on
+# PAARTH_DISABLED_HOOKS=<comma-separated ids> — if "paarth-safety" is listed,
+# this hook allows everything unconditionally (kill switch).
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
 import sys
 from pathlib import Path
+
+HOOK_ID = "paarth-safety"
+HOOK_PROFILES = ("minimal", "standard", "strict")
+
+# Bash programs whose args are file reads — used for best-effort GateGuard
+# read-tracking on the tool events paarth-safety actually receives (see
+# PreToolUse matcher note in the module docstring above).
+READ_BASH_CMDS = {
+    "cat", "head", "tail", "less", "more", "bat",
+    "sed", "awk", "grep", "rg", "fgrep", "egrep", "strings",
+}
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Risky patterns (regex, anchored loosely)
@@ -200,7 +225,7 @@ def classify_bash(command: str) -> tuple[str | None, str | None]:
     label = classify_model_policy(command)
     if label:
         return label, "org-policy"
-    if (Path.home() / ".paarth" / "local-only").exists():
+    if local_only_forced() or (Path.home() / ".paarth" / "local-only").exists():
         for pattern, label in RISKY_NETWORK:
             if re.search(pattern, command, flags=re.I):
                 return label, "network"
@@ -214,6 +239,120 @@ def classify_path(path: str) -> str | None:
         if pat.search(path):
             return f"sensitive path ({path})"
     return None
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Hook profiles + per-hook kill switch
+# ──────────────────────────────────────────────────────────────────────────────
+
+def disabled_hooks() -> set[str]:
+    raw = os.environ.get("PAARTH_DISABLED_HOOKS", "")
+    return {h.strip() for h in raw.split(",") if h.strip()}
+
+
+def active_profile() -> str:
+    raw = (os.environ.get("PAARTH_HOOK_PROFILE") or "standard").strip().lower()
+    return raw if raw in HOOK_PROFILES else "standard"
+
+
+def gateguard_enabled() -> bool:
+    if os.environ.get("PAARTH_GATEGUARD") == "off":
+        return False
+    return active_profile() in ("standard", "strict")
+
+
+def local_only_forced() -> bool:
+    return active_profile() == "strict"
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# GateGuard fact-force: per-session read tracking
+# ──────────────────────────────────────────────────────────────────────────────
+
+def _norm_path(path: str) -> str:
+    try:
+        return str(Path(path).expanduser().resolve())
+    except Exception:
+        return path
+
+
+def session_id_of(payload: dict) -> str:
+    for key in ("session_id", "sessionId"):
+        value = payload.get(key)
+        if value:
+            return re.sub(r"[^A-Za-z0-9_.-]", "_", str(value))[:128]
+    return "day-" + datetime.date.today().isoformat()
+
+
+def _read_files_path(session_id: str) -> Path:
+    return Path.home() / ".paarth" / "session" / session_id / "read-files.txt"
+
+
+def record_read(session_id: str, path: str) -> None:
+    """Best-effort. Never raises — a tracking failure must not block a tool."""
+    if not path:
+        return
+    try:
+        state = _read_files_path(session_id)
+        state.parent.mkdir(parents=True, exist_ok=True)
+        with open(state, "a", encoding="utf-8") as f:
+            f.write(_norm_path(path) + "\n")
+    except Exception:
+        pass
+
+
+def has_been_read(session_id: str, path: str) -> bool:
+    try:
+        state = _read_files_path(session_id)
+        if not state.exists():
+            return False
+        target = _norm_path(path)
+        with open(state, encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.strip() == target:
+                    return True
+    except Exception:
+        pass
+    return False
+
+
+def record_bash_reads(session_id: str, command: str) -> None:
+    """Best-effort tracking of files read via Bash (cat/grep/sed/...), since
+    the PreToolUse matcher that wires paarth-safety.py does not include the
+    native Read/Grep/Glob tools (see module docstring)."""
+    try:
+        for segment in re.split(r"&&|\|\||[;|]", command or ""):
+            tokens = segment.strip().split()
+            if not tokens:
+                continue
+            prog = os.path.basename(tokens[0])
+            if prog not in READ_BASH_CMDS:
+                continue
+            for tok in tokens[1:]:
+                if tok.startswith("-"):
+                    continue
+                if "/" in tok or re.match(r"^[\w.-]+\.[\w-]+$", tok):
+                    record_read(session_id, tok)
+    except Exception:
+        pass
+
+
+def gateguard_reason(session_id: str, tool_name: str, path: str) -> str | None:
+    if not path or not gateguard_enabled():
+        return None
+    try:
+        exists = Path(path).expanduser().exists()
+    except Exception:
+        exists = True  # fail open on stat errors — don't gate on uncertainty
+    if tool_name == "Write" and not exists:
+        return None  # new-file creation is never gated
+    if has_been_read(session_id, path):
+        return None
+    return (
+        f"paarth-safety (gateguard): {path} has not been read this session — "
+        f"Read {path} (and its importers for interface files) before editing — "
+        f"investigate before mutating."
+    )
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -242,6 +381,10 @@ def emit(decision: str, reason: str = "", *, exit_code: int = 0) -> None:
 
 
 def main() -> None:
+    if HOOK_ID in disabled_hooks():
+        emit("allow", f"{HOOK_ID} disabled via PAARTH_DISABLED_HOOKS")
+        return
+
     if os.environ.get("PAARTH_SAFETY") == "off":
         emit("allow", "safety gate disabled via PAARTH_SAFETY=off")
         return
@@ -256,14 +399,31 @@ def main() -> None:
 
     tool_name = payload.get("tool_name") or payload.get("toolName") or ""
     tool_input = payload.get("tool_input") or payload.get("toolInput") or {}
+    session_id = session_id_of(payload)
 
     label: str | None = None
+    path = ""
 
     if tool_name == "Bash":
         cmd = tool_input.get("command", "") or ""
+        record_bash_reads(session_id, cmd)
         risky, _kind = classify_bash(cmd)
         label = risky
         scan_text = cmd
+    elif tool_name in ("Read", "Grep", "Glob"):
+        # PreToolUse matcher shipped in hooks.json/install.sh today does not
+        # route these to paarth-safety.py — see module docstring. Handled
+        # here so tracking works the moment a profile widens the matcher.
+        read_path = (
+            tool_input.get("file_path")
+            or tool_input.get("filePath")
+            or tool_input.get("path")
+            or tool_input.get("notebook_path")
+            or ""
+        )
+        record_read(session_id, read_path)
+        emit("allow", "tool not gated")
+        return
     elif tool_name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         path = tool_input.get("file_path") or tool_input.get("filePath") or ""
         label = classify_path(path)
@@ -273,6 +433,11 @@ def main() -> None:
         return
 
     if not label:
+        if tool_name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+            reason = gateguard_reason(session_id, tool_name, path)
+            if reason:
+                emit("ask", reason)
+                return
         emit("allow", "no risky pattern matched")
         return
 
