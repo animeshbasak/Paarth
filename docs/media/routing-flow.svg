@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 210" width="900" height="210" role="img" aria-label="You type a task in plain English. PAARTH optimizes the prompt, classifies it against 63 routing rules, and runs a proven skill chain: debugging, then TDD, then verification.">
+  <style>
+    .bg     { fill: #0d1117; stroke: #30363d; }
+    .card   { fill: #161b22; stroke: #30363d; }
+    .pill   { fill: #161b22; stroke: #30363d; }
+    .lbl    { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fill: #e6edf3; }
+    .mut    { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; fill: #8b949e; }
+    .wire   { stroke: #30363d; stroke-width: 2; fill: none; }
+
+    .dash   { stroke: #f0883e; stroke-width: 2; fill: none;
+              stroke-dasharray: 6 8; stroke-linecap: round;
+              animation: flow 1.4s linear infinite; }
+    @keyframes flow { to { stroke-dashoffset: -28; } }
+
+    .step   { animation: lite 6s ease-in-out infinite; }
+    .s1 { animation-delay: 0s }  .s2 { animation-delay: .7s }
+    .s3 { animation-delay: 1.4s } .s4 { animation-delay: 2.1s } .s5 { animation-delay: 2.8s }
+    @keyframes lite {
+      0%, 100%  { stroke: #30363d; }
+      6%, 16%   { stroke: #f0883e; }
+      26%       { stroke: #30363d; }
+    }
+
+    .tick   { opacity: 0; animation: pop 6s ease-in-out infinite; animation-delay: 3.5s; }
+    @keyframes pop { 0%,50% { opacity:0 } 60%,92% { opacity:1 } 100% { opacity:0 } }
+
+    @media (prefers-reduced-motion: reduce) {
+      .dash { animation: none; stroke-dasharray: 6 8; }
+      .step { animation: none; }
+      .tick { animation: none; opacity: 1; }
+    }
+  </style>
+
+  <rect x="0.5" y="0.5" width="899" height="209" rx="16" class="bg"/>
+
+  <text x="30" y="34" font-size="13" class="mut">You type plain English —<tspan class="lbl" font-weight="700" dx="6">PAARTH picks the chain.</tspan></text>
+
+  <!-- input -->
+  <rect x="30" y="70" width="190" height="54" rx="10" class="card step s1"/>
+  <text x="46" y="94" font-size="12" class="mut">$ /paarth</text>
+  <text x="46" y="112" font-size="12" class="lbl">fix the dark mode bug</text>
+
+  <path d="M226 97 H262" class="dash"/>
+
+  <!-- brain -->
+  <rect x="268" y="64" width="150" height="66" rx="10" class="card step s2"/>
+  <text x="343" y="90" font-size="13" class="lbl" text-anchor="middle" font-weight="700">routing brain</text>
+  <text x="343" y="110" font-size="11" class="mut" text-anchor="middle">63 rules + learned</text>
+
+  <path d="M424 97 H460" class="dash"/>
+
+  <!-- chain -->
+  <rect x="466" y="72" width="128" height="50" rx="25" class="pill step s3"/>
+  <text x="530" y="102" font-size="12" class="lbl" text-anchor="middle">debugging</text>
+
+  <path d="M600 97 H626" class="dash"/>
+
+  <rect x="632" y="72" width="96" height="50" rx="25" class="pill step s4"/>
+  <text x="680" y="102" font-size="12" class="lbl" text-anchor="middle">TDD</text>
+
+  <path d="M734 97 H760" class="dash"/>
+
+  <rect x="766" y="72" width="112" height="50" rx="25" class="pill step s5"/>
+  <text x="822" y="102" font-size="12" class="lbl" text-anchor="middle">verify</text>
+
+  <g class="tick">
+    <circle cx="822" cy="150" r="9" fill="#238636"/>
+    <path d="M817.5 150 l3 3 l5.5 -6" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <text x="30" y="182" font-size="11" class="mut">No prompt engineering. No copy-pasted checklist. The chain is chosen, run, and verified for you.</text>
+</svg>
