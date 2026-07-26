@@ -17,11 +17,17 @@ Examples:
 """
 
 import argparse
+import json
 import os
 import re
 import sys
 import textwrap
 from pathlib import Path
+
+try:
+    import yaml  # type: ignore
+except ImportError:  # pragma: no cover - fallback path exercised only without PyYAML
+    yaml = None
 
 # ── Constants ────────────────────────────────────────────────────────────────
 
@@ -57,21 +63,36 @@ def parse_frontmatter(content: str) -> tuple[dict, str]:
         return {}, content
 
     meta = {}
-    for line in parts[1].strip().split("\n"):
-        line = line.strip()
-        if ":" in line:
-            key, _, val = line.partition(":")
-            key = key.strip()
-            val = val.strip().strip('"').strip("'")
-            # Handle multi-line description with >
-            if val == ">":
-                continue
-            if key and val:
-                meta[key] = val
-            elif key and not val and key in meta:
-                pass  # skip empty overwrite
-            elif key:
-                meta[key] = ""
+    if yaml is not None:
+        try:
+            loaded = yaml.safe_load(parts[1])
+            if isinstance(loaded, dict):
+                # Scalars only — nested structures (triggers, requires) are unused
+                # downstream and would break the string formatting.
+                meta = {
+                    k: ("" if v is None else v if isinstance(v, str) else str(v))
+                    for k, v in loaded.items()
+                }
+        except yaml.YAMLError:
+            meta = {}
+
+    if not meta:
+        # Fallback line parser: no PyYAML, or frontmatter that does not parse.
+        for line in parts[1].strip().split("\n"):
+            line = line.strip()
+            if ":" in line:
+                key, _, val = line.partition(":")
+                key = key.strip()
+                val = val.strip().strip('"').strip("'")
+                # Handle multi-line description with >
+                if val == ">":
+                    continue
+                if key and val:
+                    meta[key] = val
+                elif key and not val and key in meta:
+                    pass  # skip empty overwrite
+                elif key:
+                    meta[key] = ""
 
     body = parts[2].strip()
     return meta, body
@@ -265,10 +286,12 @@ def compile_gemini(skills: list[dict], output: Path):
         skill_out = skills_dir / skill["dir_name"]
         skill_out.mkdir(parents=True, exist_ok=True)
 
-        # Rewrite frontmatter for Gemini (same keys, just ensure compatibility)
+        # Rewrite frontmatter for Gemini (same keys, just ensure compatibility).
+        # json.dumps → a valid YAML double-quoted scalar, so descriptions that
+        # start with "[" or contain ": " stay parseable.
         content = f"""---
-name: {skill['name']}
-description: {skill['description']}
+name: {json.dumps(skill['name'])}
+description: {json.dumps(skill['description'])}
 ---
 
 {skill['body']}
