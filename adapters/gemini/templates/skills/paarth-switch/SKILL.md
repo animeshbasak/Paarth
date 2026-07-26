@@ -1,6 +1,6 @@
 ---
-name: paarth-switch
-description: Drive the `paarth-switch` CLI to inspect, swap, or restore the active LLM backend. Triggers on "list local models", "switch to <model>", "switch back", "restore anthropic", "canary <model>", "what model am i on", "auto fallback on/off", "/paarth-switch <op>". Use when the user wants direct, surgical control over the model swap — not when they're asking *whether* to switch (that is `auto-fallback`) or *how to set up* the proxy (that is `free-llm`).
+name: "paarth-switch"
+description: "Drive the `paarth-switch` CLI to inspect, swap, or restore the active LLM backend. Triggers on \"list local models\", \"switch to <model>\", \"switch back\", \"restore anthropic\", \"canary <model>\", \"what model am i on\", \"auto fallback on/off\", \"/paarth-switch <op>\". Use when the user wants direct, surgical control over the model swap \u2014 not when they're asking *whether* to switch (that is `auto-fallback`) or *how to set up* the proxy (that is `free-llm`)."
 ---
 
 # paarth-switch

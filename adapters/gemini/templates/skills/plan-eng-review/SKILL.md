@@ -1,6 +1,6 @@
 ---
-name: plan-eng-review
-description: Eng-manager pressure-test of a plan. Locks architecture, data flow, edge cases, test coverage, failure modes, migration safety. Use after plan-ceo-review and before execution.
+name: "plan-eng-review"
+description: "Eng-manager pressure-test of a plan. Locks architecture, data flow, edge cases, test coverage, failure modes, migration safety. Use after plan-ceo-review and before execution."
 ---
 
 # Eng Plan Review

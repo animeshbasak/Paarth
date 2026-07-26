@@ -1,6 +1,6 @@
 ---
-name: fanout
-description: Run 2+ skills in parallel via dispatching-parallel-agents and merge their reports. Use when subtasks are independent (no shared state).
+name: "fanout"
+description: "Run 2+ skills in parallel via dispatching-parallel-agents and merge their reports. Use when subtasks are independent (no shared state)."
 ---
 
 # Fanout

@@ -1,6 +1,6 @@
 ---
-name: paarth-learn-loop
-description: PAARTH learning loop. Promotes recurring done-routes into pattern records, decays stale ones, and feeds them back to the classifier. Use whenever the user wants to teach PAARTH which chains worked, prune old patterns, or inspect/protect specific routes. Triggers on "promote pattern", "learn this routing", "decay patterns", "list patterns", "protect pattern".
+name: "paarth-learn-loop"
+description: "PAARTH learning loop. Promotes recurring done-routes into pattern records, decays stale ones, and feeds them back to the classifier. Use whenever the user wants to teach PAARTH which chains worked, prune old patterns, or inspect/protect specific routes. Triggers on \"promote pattern\", \"learn this routing\", \"decay patterns\", \"list patterns\", \"protect pattern\"."
 ---
 
 # paarth-learn-loop

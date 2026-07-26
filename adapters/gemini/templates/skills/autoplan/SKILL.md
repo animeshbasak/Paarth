@@ -1,6 +1,6 @@
 ---
-name: autoplan
-description: Auto-pipeline a plan through product, design, and eng review sequentially, then synthesize into a single plan artifact. Use when you want the full review stack without invoking skills manually one at a time.
+name: "autoplan"
+description: "Auto-pipeline a plan through product, design, and eng review sequentially, then synthesize into a single plan artifact. Use when you want the full review stack without invoking skills manually one at a time."
 ---
 
 # Autoplan

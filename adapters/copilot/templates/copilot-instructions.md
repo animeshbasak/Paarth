@@ -150,7 +150,12 @@ Wave 3 ships a per-diff scoring bin that augments `review` and `ship`. Diff-risk
 
 
 ### dynamic-skills
-> |
+> Mirror repo skills to ~/.claude/skills/ so the next session (or /reload) picks them up.
+Diff on-disk skill dirs against what Claude Code currently knows. Use when a new
+SKILL.md was added during a session and you want it active without restarting from
+scratch, when the user asks to "rescan skills", "reload skills", "sync skills", or
+references jcode's hot-reload idea.
+
 
 # dynamic-skills
 
@@ -169,6 +174,20 @@ jcode is Rust. We're not vendoring it — we're capturing the *intent* in bash.
 Diffs and mirrors skill files between two source directories:
 
 - **Repo**: `
+
+*(Full instructions available in PAARTH skills directory)*
+
+
+### fable-parity
+> Use when running on any model below the strongest available tier (Opus, Sonnet, Haiku, or a local backend), when a task arrives with time pressure or a pre-supplied diagnosis, or before declaring any build/fix task done. Also use when a chain was routed by paarth on a non-top-tier backend.
+
+# Fable Parity Protocol
+
+> Top-tier models are better mostly because of *discipline*, not knowledge: they reproduce before fixing, verify wider than asked, and never claim done without evidence. This protocol makes that discipline explicit so any backend follows it.
+
+**Violating the letter of these gates is violating their spirit.** Pressure ("ship in 15 minutes", "senior dev already diagnosed it", "don't go down rabbit holes") is exactly when the gates apply.
+
+## The Five Gates (all mandatory o
 
 *(Full instructions available in PAARTH skills directory)*
 
@@ -346,7 +365,7 @@ In PLG, the product is your best salesperson. This skill helps you design growth
 
 
 ### income:gtm-strategy
-> [income] Builds a complete go-to-market asset pack — positioning statement, messaging pillars, feature-to-benefit mapping, and role-specific use cases. Triggers on \"go to market\", \"GTM\", \"market entry\", \"channel strategy\", \"positioning statement\", \"messaging pillars\".
+> [income] Builds a complete go-to-market asset pack — positioning statement, messaging pillars, feature-to-benefit mapping, and role-specific use cases. Triggers on "go to market", "GTM", "market entry", "channel strategy", "positioning statement", "messaging pillars".
 
 # income:gtm-strategy
 
@@ -360,7 +379,7 @@ In PLG, the product is your best salesperson. This skill helps you design growth
 
 
 ### income:investor-pitch
-> [income] Builds the narrative and slide-by-slide structure for an investor pitch deck — what each slide must prove, content guidance, and common mistakes to avoid. Triggers on \"pitch deck\", \"investor pitch\", \"fundraise deck\", \"seed round narrative\".
+> [income] Builds the narrative and slide-by-slide structure for an investor pitch deck — what each slide must prove, content guidance, and common mistakes to avoid. Triggers on "pitch deck", "investor pitch", "fundraise deck", "seed round narrative".
 
 # income:investor-pitch
 
@@ -375,7 +394,7 @@ Builds the complete narrative and slide structure for an investor pitch deck —
 
 
 ### income:linkedin-content
-> [income] Turns expertise, articles, or video transcripts into engaging LinkedIn posts with hooks and CTAs. Triggers on \"linkedin post\", \"repurpose for linkedin\", \"linkedin content\".
+> [income] Turns expertise, articles, or video transcripts into engaging LinkedIn posts with hooks and CTAs. Triggers on "linkedin post", "repurpose for linkedin", "linkedin content".
 
 # LinkedIn Content
 
@@ -573,7 +592,7 @@ The #1 reason startups fail is "no market need." Validation isn't about asking p
 
 
 ### income:youtube-strategy
-> [income] Data-driven YouTube channel and video concept ideation — titles, hooks, packaging, niche analysis. Triggers on \"youtube video idea\", \"channel strategy\", \"video title\", \"thumbnail concept\".
+> [income] Data-driven YouTube channel and video concept ideation — titles, hooks, packaging, niche analysis. Triggers on "youtube video idea", "channel strategy", "video title", "thumbnail concept".
 
 # YouTube Strategy
 
@@ -758,6 +777,28 @@ For each dimension: **Rate 0-10. If not 10, state what a 10 would look like, the
 *(Full instructions available in PAARTH skills directory)*
 
 
+### pre-build-clarity
+> Run this skill BEFORE writing any Antigravity/Bolt/v0/Cursor build prompt or starting any new project or major feature for Animesh Basak. Triggers include: "let's build X", "write a prompt for X", "start the project", "create a new app", "add this feature", "revamp this section", "fix this", "upgrade this". The goal is to surface all ambiguities, decisions, and visual alignment gaps BEFORE a single line of code is written — preventing the core failure mode of "I waited for the build to finish and it's not what I wanted." Also contains the complete current state of all Animesh's active projects so Claude never references stale data. Last updated: July 2026 (synced from animeshbasak.com + getlakshya.animeshbasak.com live).
+
+
+# Pre-Build Clarity Protocol — Animesh Basak
+
+> **Source of truth:** animeshbasak.com (portfolio) and getlakshya.animeshbasak.com
+> (flagship product). When this file and the live sites disagree, the live sites win —
+> re-sync this file. Last live sync: July 2026.
+
+---
+
+## WHO: Animesh Basak
+
+**Role:** Lead Engineer, Airtel Digital Ltd. (Jun 2025–Present)
+**Tagline:** "Frontends for 150M+ people. Full-stack range, AI conviction, and a squad that ships."
+**Email:** animeshsbasak@gmail.com
+**Portf
+
+*(Full instructions available in PAARTH skills directory)*
+
+
 ### review
 > Pre-merge diff review gate. 6-point checklist covers scope drift, implementation fidelity, tests, migrations, TODOs, docs. Flags SQL safety / trust boundary / side-effect bugs. Rates LGTM / Needs Changes / Block.
 
@@ -822,6 +863,44 @@ This skill is a thin PAARTH-namespaced wrapper around **[Scrapling](https://gith
 *(Full instructions available in PAARTH skills directory)*
 
 
+### skill-comply
+> Measures whether a paarth skill is actually FOLLOWED, not just present. Generates 3 realistic scenarios per target skill, runs each through a subagent, grades whether the skill's own checklist/gates were obeyed, emits a compliance % + failure notes. Pilot targets - fable-parity, investigate, ship, review.
+
+# Skill Comply
+
+> **Ethos:** Verify or die. A skill that exists but isn't obeyed is theater, not discipline. Measure compliance, don't assume it.
+
+## When to use
+
+- Quarterly, alongside `skill-stocktake`.
+- After editing a skill's procedure/checklist — confirm the new wording still gets followed.
+- When a skill's `metadata.status` is about to change to `active` from `draft`.
+- When a user asks "is `<skill>` actually working?" or "are we really doing fable-parity?"
+
+## Inputs
+
+- `$ARGUMENTS` — op
+
+*(Full instructions available in PAARTH skills directory)*
+
+
+### skill-stocktake
+> Quarterly audit of the whole skill corpus — frontmatter quality (via bin/paarth-validate if present), dead cross-references between skills, overlap/duplication, and staleness vs live usage. Two modes - Quick Scan (fast, mechanical) and Full Stocktake (mechanical + judgment pass).
+
+# Skill Stocktake
+
+> **Ethos:** Verify or die. A skill roster that nobody re-reads rots silently — dead references, drifted descriptions, and quiet duplicates accumulate faster than anyone notices.
+
+## When to use
+
+- Quarterly, scheduled (pair with `skill-comply`).
+- Before a major release/rebrand, to confirm the roster README/catalog matches disk.
+- When a new skill is proposed and you suspect it overlaps an existing one.
+- When `skill-comply` reports a skill as non-comply-testable (missing che
+
+*(Full instructions available in PAARTH skills directory)*
+
+
 ### sparc
 > 5-phase gate-enforced pipeline (Specification → Pseudocode → Architecture → Refinement → Completion). Boolean gates per phase; refuses to advance until the current gate passes. Use when complexity warrants methodology, when a feature needs an audit trail (ACs → tests → code), or when the user asks for a PRD/spec/RFC. Triggers on "sparc", "spec", "PRD", "methodology", "gate", "spike", "RFC", "traceability".
 
@@ -859,6 +938,9 @@ Wave 3 ships an opt-in coverage adapter that augments TDD. Testgen is the inspec
 
 
 ### video-craft
+> Author HTML video compositions and render them to MP4 with hyperframes. Use this skill whenever the user asks to "make a video", produce an MP4, generate motion graphics, animate a chart, render an explainer, build a product ad, ship a TikTok / Reels / Shorts hook, add a lower-third overlay, render a logo sting, or turn text/data/images into a finished video file. Trigger on keywords: video, MP4, render, composition, hyperframes, GSAP, motion graphics, animated chart, data viz video, lower-third, product ad, explainer, social cut, kinetic typography, scene, timeline, frame-accurate, deterministic render, FFmpeg pipeline. Also trigger on indirect cues like "turn this into a video", "animate this title", "30-second hero video", "9:16 vertical video", or any request that ends in an MP4 file. Do NOT trigger for live web animation, scroll-driven hero, or realtime UI motion — that is webgl-craft territory. video-craft is the path when the deliverable is a rendered video file.
+
+
 # Video Craft — HTML Compositions to MP4 via hyperframes
 
 This skill teaches the agent to author hyperframes compositions (HTML + GSAP +
@@ -877,6 +959,9 @@ truth; never try to play media or hide clips in scripts.
 
 
 ### webgl-craft
+> Technique library for building premium WebGL/3D websites in the class of Igloo Inc, Lando Norris, Prometheus Fuels, and Shopify Editions. Use this skill whenever the user is building, planning, or improving: a portfolio site, a product microsite, a campaign landing page, an agency/studio homepage, a case-study page, or ANY site involving Three.js, React Three Fiber, WebGL, WebGPU, shaders, GSAP ScrollTrigger, Lenis smooth scroll, Framer Motion page transitions, custom cursors, SDF/MSDF text, particle systems, post-processing (bloom/chromatic aberration/film grain), scroll-choreographed narratives, or persistent-canvas route transitions. Also use when the user mentions aspirational references like "Awwwards", "FWA", "Active Theory", "Unseen Studio", "OFF+BRAND", "abeto", or any award-winning creative web work. Trigger even if the user does not name the techniques explicitly — e.g. "make this site feel expensive", "I want scroll animations", "something like Apple's product pages", "make the hero 3D", "custom cursor", "page feels flat", "needs more depth", "make it cinematic". The goal is to route to the right technique reference and prevent the default failure mode: reaching for a library when the real answer is a specific technique or architectural decision. Last updated: April 2026.
+
+
 # WebGL Craft — Technique Library for Premium Creative Web
 
 This skill is a router, not an implementation. It exists to answer one question:

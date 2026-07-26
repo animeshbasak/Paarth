@@ -1,6 +1,6 @@
 ---
-name: token-stats
-description: Show paarth token savings stats for the current project — lifetime totals, last 5 sessions, compression ratio. Also emits a pastable GitHub badge for sharing. Use when user asks about token savings, how many tokens saved, paarth stats, runs /token-stats, or asks for a savings badge.
+name: "token-stats"
+description: "Show paarth token savings stats for the current project \u2014 lifetime totals, last 5 sessions, compression ratio. Also emits a pastable GitHub badge for sharing. Use when user asks about token savings, how many tokens saved, paarth stats, runs /token-stats, or asks for a savings badge."
 ---
 
 # PAARTH Token Stats

@@ -1,6 +1,6 @@
 # income:gtm-strategy
 
-> [income] Builds a complete go-to-market asset pack — positioning statement, messaging pillars, feature-to-benefit mapping, and role-specific use cases. Triggers on \"go to market\", \"GTM\", \"market entry\", \"channel strategy\", \"positioning statement\", \"messaging pillars\".
+> [income] Builds a complete go-to-market asset pack — positioning statement, messaging pillars, feature-to-benefit mapping, and role-specific use cases. Triggers on "go to market", "GTM", "market entry", "channel strategy", "positioning statement", "messaging pillars".
 
 # income:gtm-strategy
 

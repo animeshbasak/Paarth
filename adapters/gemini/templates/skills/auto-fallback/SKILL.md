@@ -1,6 +1,6 @@
 ---
-name: auto-fallback
-description: Cost-aware routing brain — switch from Anthropic API to a free local model when the user is approaching plan limits, hitting 429 bursts, or asks to "save anthropic" / "switch local" / "rate limit" / "approaching limit". Auto-fires on complexity=trivial when budget is tight. Picks the right Ollama / LM Studio / llama.cpp model for the task complexity, runs a 3-step canary first, and switches via `paarth-switch`. State lives in `~/.paarth/`.
+name: "auto-fallback"
+description: "Cost-aware routing brain \u2014 switch from Anthropic API to a free local model when the user is approaching plan limits, hitting 429 bursts, or asks to \"save anthropic\" / \"switch local\" / \"rate limit\" / \"approaching limit\". Auto-fires on complexity=trivial when budget is tight. Picks the right Ollama / LM Studio / llama.cpp model for the task complexity, runs a 3-step canary first, and switches via `paarth-switch`. State lives in `~/.paarth/`."
 ---
 
 # auto-fallback

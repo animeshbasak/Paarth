@@ -1,6 +1,6 @@
 ---
-name: scraping
-description: Web scraping, crawling, and data extraction with anti-bot bypass (Cloudflare Turnstile), stealth headless browsing, JS rendering, and adaptive parsing. Triggers on "scrape", "scraping", "crawl", "crawler", "extract from website", "bypass cloudflare", "anti-bot", "scrapling". Use when the user wants to pull content from a website, especially one that fails to fetch via plain HTTP or has anti-bot protections.
+name: "scraping"
+description: "Web scraping, crawling, and data extraction with anti-bot bypass (Cloudflare Turnstile), stealth headless browsing, JS rendering, and adaptive parsing. Triggers on \"scrape\", \"scraping\", \"crawl\", \"crawler\", \"extract from website\", \"bypass cloudflare\", \"anti-bot\", \"scrapling\". Use when the user wants to pull content from a website, especially one that fails to fetch via plain HTTP or has anti-bot protections."
 ---
 
 # scraping — PAARTH wrapper around Scrapling

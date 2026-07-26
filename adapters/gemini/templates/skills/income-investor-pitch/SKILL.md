@@ -1,6 +1,6 @@
 ---
-name: income:investor-pitch
-description: [income] Builds the narrative and slide-by-slide structure for an investor pitch deck — what each slide must prove, content guidance, and common mistakes to avoid. Triggers on \"pitch deck\", \"investor pitch\", \"fundraise deck\", \"seed round narrative\".
+name: "income:investor-pitch"
+description: "[income] Builds the narrative and slide-by-slide structure for an investor pitch deck \u2014 what each slide must prove, content guidance, and common mistakes to avoid. Triggers on \"pitch deck\", \"investor pitch\", \"fundraise deck\", \"seed round narrative\"."
 ---
 
 # income:investor-pitch

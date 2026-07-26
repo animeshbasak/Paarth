@@ -1,6 +1,6 @@
 ---
-name: income:growth
-description: [income] Growth strategy for products — channel selection, growth loops, retention levers, experiment prioritization. Triggers on "grow users", "growth strategy", "acquisition channel", "growth loop".
+name: "income:growth"
+description: "[income] Growth strategy for products \u2014 channel selection, growth loops, retention levers, experiment prioritization. Triggers on \"grow users\", \"growth strategy\", \"acquisition channel\", \"growth loop\"."
 ---
 
 # Growth & Product-Led Growth

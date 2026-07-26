@@ -1,6 +1,6 @@
 ---
-name: income:product-launch
-description: [income] Plans a product launch, feature announcement, or go-to-market release strategy including Product Hunt and post-launch follow-through. Triggers on "launch", "Product Hunt", "go-to-market", "beta launch", "launch checklist", "GTM plan".
+name: "income:product-launch"
+description: "[income] Plans a product launch, feature announcement, or go-to-market release strategy including Product Hunt and post-launch follow-through. Triggers on \"launch\", \"Product Hunt\", \"go-to-market\", \"beta launch\", \"launch checklist\", \"GTM plan\"."
 ---
 
 # Launch Strategy

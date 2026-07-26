@@ -1,6 +1,6 @@
 ---
-name: free-llm
-description: Route Claude Code through free or local LLMs via the free-claude-code transparent proxy on :18082. Triggers on "switch to free", "use local model", "no Anthropic key", "ollama", "deepseek", "use local llm", "free LLM". Privacy default is local-only (Ollama / LM Studio / llama.cpp); cloud free-tier (NIM / OpenRouter / DeepSeek) is opt-in. Token-savings questions stay with token-stats.
+name: "free-llm"
+description: "Route Claude Code through free or local LLMs via the free-claude-code transparent proxy on :18082. Triggers on \"switch to free\", \"use local model\", \"no Anthropic key\", \"ollama\", \"deepseek\", \"use local llm\", \"free LLM\". Privacy default is local-only (Ollama / LM Studio / llama.cpp); cloud free-tier (NIM / OpenRouter / DeepSeek) is opt-in. Token-savings questions stay with token-stats."
 ---
 
 # free-llm

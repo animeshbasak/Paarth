@@ -1,6 +1,6 @@
 ---
-name: income:copywriting
-description: [income] Writes or rewrites persuasive marketing copy for homepages, landing pages, pricing pages, and feature pages. Triggers on "write copy for", "improve this copy", "landing page copy", "headline help", "value proposition", "this copy is weak".
+name: "income:copywriting"
+description: "[income] Writes or rewrites persuasive marketing copy for homepages, landing pages, pricing pages, and feature pages. Triggers on \"write copy for\", \"improve this copy\", \"landing page copy\", \"headline help\", \"value proposition\", \"this copy is weak\"."
 ---
 
 # Copywriting

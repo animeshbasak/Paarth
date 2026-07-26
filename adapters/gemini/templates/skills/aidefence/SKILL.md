@@ -1,6 +1,6 @@
 ---
-name: aidefence
-description: Per-prompt injection + PII scanner. Pure regex over 58 shipped patterns (instruction override, role switching, prompt injection, jailbreak, encoding attacks, context manipulation, PII). Wired into UserPromptSubmit hook when enabled. Default off. Triggers on "scan prompt", "prompt injection", "PII scan", "jailbreak", "enable aidefence", "defend prompts".
+name: "aidefence"
+description: "Per-prompt injection + PII scanner. Pure regex over 58 shipped patterns (instruction override, role switching, prompt injection, jailbreak, encoding attacks, context manipulation, PII). Wired into UserPromptSubmit hook when enabled. Default off. Triggers on \"scan prompt\", \"prompt injection\", \"PII scan\", \"jailbreak\", \"enable aidefence\", \"defend prompts\"."
 ---
 
 # aidefence

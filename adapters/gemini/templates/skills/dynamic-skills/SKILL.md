@@ -1,6 +1,6 @@
 ---
-name: dynamic-skills
-description: |
+name: "dynamic-skills"
+description: "Mirror repo skills to ~/.claude/skills/ so the next session (or /reload) picks them up.\nDiff on-disk skill dirs against what Claude Code currently knows. Use when a new\nSKILL.md was added during a session and you want it active without restarting from\nscratch, when the user asks to \"rescan skills\", \"reload skills\", \"sync skills\", or\nreferences jcode's hot-reload idea.\n"
 ---
 
 # dynamic-skills

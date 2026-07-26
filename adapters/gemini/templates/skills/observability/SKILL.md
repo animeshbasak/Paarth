@@ -1,6 +1,6 @@
 ---
-name: observability
-description: JSONL spans + metrics for PAARTH. Read the trace tree of any session, aggregate counter/gauge/histogram metrics with p50/p95/p99, and flag anomalies via rolling mean + 2σ. Triggers on "show the trace", "metrics for today", "what's slow", "anomaly", "p95 latency".
+name: "observability"
+description: "JSONL spans + metrics for PAARTH. Read the trace tree of any session, aggregate counter/gauge/histogram metrics with p50/p95/p99, and flag anomalies via rolling mean + 2\u03c3. Triggers on \"show the trace\", \"metrics for today\", \"what's slow\", \"anomaly\", \"p95 latency\"."
 ---
 
 # observability

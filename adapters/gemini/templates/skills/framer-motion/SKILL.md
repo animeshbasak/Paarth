@@ -1,6 +1,6 @@
 ---
-name: framer-motion
-description: Build production-grade React animation with framer-motion (`motion` API). Triggers on "framer motion", "animate this component", "animate presence", "page transition", "layout animation", "spring animation", "drag/gesture", "scroll-linked animation", "stagger children", "exit animation", "shared layout". Use for component-level motion in a React/Next.js codebase. Routes alongside `ui-ux-pro-max` for design coherence and `webgl-craft` only when the motion is cinematic / 3D.
+name: "framer-motion"
+description: "Build production-grade React animation with framer-motion (`motion` API). Triggers on \"framer motion\", \"animate this component\", \"animate presence\", \"page transition\", \"layout animation\", \"spring animation\", \"drag/gesture\", \"scroll-linked animation\", \"stagger children\", \"exit animation\", \"shared layout\". Use for component-level motion in a React/Next.js codebase. Routes alongside `ui-ux-pro-max` for design coherence and `webgl-craft` only when the motion is cinematic / 3D."
 ---
 
 # framer-motion

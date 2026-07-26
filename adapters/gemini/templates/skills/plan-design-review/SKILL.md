@@ -1,6 +1,6 @@
 ---
-name: plan-design-review
-description: Designer's pressure-test — rate 10 design dimensions 0–10, identify fixes for anything under 7, propose top-3 highest-leverage changes. Iterative: rate → gap → fix → re-rate.
+name: "plan-design-review"
+description: "Designer's pressure-test \u2014 rate 10 design dimensions 0\u201310, identify fixes for anything under 7, propose top-3 highest-leverage changes. Iterative: rate \u2192 gap \u2192 fix \u2192 re-rate."
 ---
 
 # Design Plan Review

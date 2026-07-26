@@ -1,6 +1,6 @@
 ---
-name: investigate
-description: Root-cause investigation. Enforces the Iron Law — no fixes without investigation first. 4 phases: Reproduce → Isolate → Explain → Verify. Upgrade over systematic-debugging when the bug is worth understanding, not just patching.
+name: "investigate"
+description: "Root-cause investigation. Enforces the Iron Law \u2014 no fixes without investigation first. 4 phases: Reproduce \u2192 Isolate \u2192 Explain \u2192 Verify. Upgrade over systematic-debugging when the bug is worth understanding, not just patching."
 ---
 
 # Investigate

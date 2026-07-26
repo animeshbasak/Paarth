@@ -1,6 +1,6 @@
 ---
-name: income:pricing
-description: [income] Helps design pricing tiers, packaging, and monetization strategy based on value metrics and willingness to pay. Triggers on "pricing", "pricing tiers", "freemium", "how much should I charge", "pricing page", "should I offer a free plan".
+name: "income:pricing"
+description: "[income] Helps design pricing tiers, packaging, and monetization strategy based on value metrics and willingness to pay. Triggers on \"pricing\", \"pricing tiers\", \"freemium\", \"how much should I charge\", \"pricing page\", \"should I offer a free plan\"."
 ---
 
 # Pricing Strategy

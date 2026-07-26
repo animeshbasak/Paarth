@@ -1,6 +1,6 @@
 # income:linkedin-content
 
-> [income] Turns expertise, articles, or video transcripts into engaging LinkedIn posts with hooks and CTAs. Triggers on \"linkedin post\", \"repurpose for linkedin\", \"linkedin content\".
+> [income] Turns expertise, articles, or video transcripts into engaging LinkedIn posts with hooks and CTAs. Triggers on "linkedin post", "repurpose for linkedin", "linkedin content".
 
 # LinkedIn Content
 

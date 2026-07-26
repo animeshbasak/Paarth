@@ -1,6 +1,6 @@
 ---
-name: cso
-description: Security audit — OWASP top-10 scan, STRIDE threat model, secrets grep, supply-chain check. Output is a severity-ranked findings report.
+name: "cso"
+description: "Security audit \u2014 OWASP top-10 scan, STRIDE threat model, secrets grep, supply-chain check. Output is a severity-ranked findings report."
 ---
 
 # Chief Security Officer

@@ -1,6 +1,6 @@
 ---
-name: income:cro
-description: [income] Analyzes a marketing page or form and delivers a conversion rate optimization plan with prioritized experiments. Triggers on "CRO", "conversion rate optimization", "this page isn't converting", "improve conversions", "form abandonment", "low conversion rate".
+name: "income:cro"
+description: "[income] Analyzes a marketing page or form and delivers a conversion rate optimization plan with prioritized experiments. Triggers on \"CRO\", \"conversion rate optimization\", \"this page isn't converting\", \"improve conversions\", \"form abandonment\", \"low conversion rate\"."
 ---
 
 # Conversion Rate Optimization (CRO)

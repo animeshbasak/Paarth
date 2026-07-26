@@ -1,5 +1,8 @@
 # webgl-craft
 
+> Technique library for building premium WebGL/3D websites in the class of Igloo Inc, Lando Norris, Prometheus Fuels, and Shopify Editions. Use this skill whenever the user is building, planning, or improving: a portfolio site, a product microsite, a campaign landing page, an agency/studio homepage, a case-study page, or ANY site involving Three.js, React Three Fiber, WebGL, WebGPU, shaders, GSAP ScrollTrigger, Lenis smooth scroll, Framer Motion page transitions, custom cursors, SDF/MSDF text, particle systems, post-processing (bloom/chromatic aberration/film grain), scroll-choreographed narratives, or persistent-canvas route transitions. Also use when the user mentions aspirational references like "Awwwards", "FWA", "Active Theory", "Unseen Studio", "OFF+BRAND", "abeto", or any award-winning creative web work. Trigger even if the user does not name the techniques explicitly — e.g. "make this site feel expensive", "I want scroll animations", "something like Apple's product pages", "make the hero 3D", "custom cursor", "page feels flat", "needs more depth", "make it cinematic". The goal is to route to the right technique reference and prevent the default failure mode: reaching for a library when the real answer is a specific technique or architectural decision. Last updated: April 2026.
+
+
 # WebGL Craft — Technique Library for Premium Creative Web
 
 This skill is a router, not an implementation. It exists to answer one question:

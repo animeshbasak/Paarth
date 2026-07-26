@@ -1,6 +1,6 @@
 ---
-name: sparc
-description: 5-phase gate-enforced pipeline (Specification → Pseudocode → Architecture → Refinement → Completion). Boolean gates per phase; refuses to advance until the current gate passes. Use when complexity warrants methodology, when a feature needs an audit trail (ACs → tests → code), or when the user asks for a PRD/spec/RFC. Triggers on "sparc", "spec", "PRD", "methodology", "gate", "spike", "RFC", "traceability".
+name: "sparc"
+description: "5-phase gate-enforced pipeline (Specification \u2192 Pseudocode \u2192 Architecture \u2192 Refinement \u2192 Completion). Boolean gates per phase; refuses to advance until the current gate passes. Use when complexity warrants methodology, when a feature needs an audit trail (ACs \u2192 tests \u2192 code), or when the user asks for a PRD/spec/RFC. Triggers on \"sparc\", \"spec\", \"PRD\", \"methodology\", \"gate\", \"spike\", \"RFC\", \"traceability\"."
 ---
 
 # sparc

@@ -1,6 +1,6 @@
 ---
-name: income:programmatic-seo
-description: [income] Designs SEO page templates and data pipelines to build many keyword/location-targeted pages at scale without thin-content penalties. Triggers on "programmatic SEO", "pages at scale", "location pages", "comparison pages", "pSEO", "generate 100 pages".
+name: "income:programmatic-seo"
+description: "[income] Designs SEO page templates and data pipelines to build many keyword/location-targeted pages at scale without thin-content penalties. Triggers on \"programmatic SEO\", \"pages at scale\", \"location pages\", \"comparison pages\", \"pSEO\", \"generate 100 pages\"."
 ---
 
 # Programmatic SEO

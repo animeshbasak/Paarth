@@ -1,6 +1,6 @@
 ---
-name: income:paid-ads
-description: [income] Plans and optimizes paid advertising campaigns across Google Ads, Meta, LinkedIn, and TikTok, covering targeting, bidding, and creative. Triggers on "PPC", "ad campaign", "ROAS", "Google Ads", "Facebook ads", "ad budget", "should I run ads".
+name: "income:paid-ads"
+description: "[income] Plans and optimizes paid advertising campaigns across Google Ads, Meta, LinkedIn, and TikTok, covering targeting, bidding, and creative. Triggers on \"PPC\", \"ad campaign\", \"ROAS\", \"Google Ads\", \"Facebook ads\", \"ad budget\", \"should I run ads\"."
 ---
 
 # Paid Ads

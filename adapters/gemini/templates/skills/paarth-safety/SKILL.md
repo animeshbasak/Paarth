@@ -1,6 +1,6 @@
 ---
-name: paarth-safety
-description: Reversibility-aware action gate. Universal rule any backend can follow. Triggers BEFORE the agent issues a destructive shell command, force-push, history-rewrite, mass DB mutation, sensitive-file edit, or permission-skip flag. On Claude Code, the hooks/paarth-safety.py PreToolUse hook enforces this same logic at the harness level. Use whenever the request leads toward "rm -rf", "git push --force", "git reset --hard", "DROP", "TRUNCATE", "--no-verify", "--dangerously-skip-permissions", "migrate down", "kill -9", or edits to .env / .ssh / credentials / .pem / .key / /etc.
+name: "paarth-safety"
+description: "Reversibility-aware action gate. Universal rule any backend can follow. Triggers BEFORE the agent issues a destructive shell command, force-push, history-rewrite, mass DB mutation, sensitive-file edit, or permission-skip flag. On Claude Code, the hooks/paarth-safety.py PreToolUse hook enforces this same logic at the harness level. Use whenever the request leads toward \"rm -rf\", \"git push --force\", \"git reset --hard\", \"DROP\", \"TRUNCATE\", \"--no-verify\", \"--dangerously-skip-permissions\", \"migrate down\", \"kill -9\", or edits to .env / .ssh / credentials / .pem / .key / /etc."
 ---
 
 # PAARTH Safety

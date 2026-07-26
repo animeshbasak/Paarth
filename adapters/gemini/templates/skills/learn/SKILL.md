@@ -1,6 +1,6 @@
 ---
-name: learn
-description: Persistent per-project learnings. Add a learning, list all learnings, or search. Backed by ~/.paarth/learnings/<project-hash>.jsonl.
+name: "learn"
+description: "Persistent per-project learnings. Add a learning, list all learnings, or search. Backed by ~/.paarth/learnings/<project-hash>.jsonl."
 ---
 
 # Learn

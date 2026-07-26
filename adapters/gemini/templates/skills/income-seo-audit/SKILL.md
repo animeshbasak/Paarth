@@ -1,6 +1,6 @@
 ---
-name: income:seo-audit
-description: [income] Audits a site for technical, on-page, and international SEO issues and produces prioritized fixes. Triggers on "SEO audit", "why am I not ranking", "technical SEO", "traffic dropped", "not showing up in Google", "core web vitals".
+name: "income:seo-audit"
+description: "[income] Audits a site for technical, on-page, and international SEO issues and produces prioritized fixes. Triggers on \"SEO audit\", \"why am I not ranking\", \"technical SEO\", \"traffic dropped\", \"not showing up in Google\", \"core web vitals\"."
 ---
 
 # SEO Audit

@@ -1,6 +1,6 @@
 ---
-name: income:mvp-scope
-description: [income] Cuts a product or client build to the smallest slice that earns money or proof — walking skeleton, fake-it list, first-dollar path. Triggers on "mvp", "smallest version", "scope cut", "descope", "what can I ship in two weeks", "lean build".
+name: "income:mvp-scope"
+description: "[income] Cuts a product or client build to the smallest slice that earns money or proof \u2014 walking skeleton, fake-it list, first-dollar path. Triggers on \"mvp\", \"smallest version\", \"scope cut\", \"descope\", \"what can I ship in two weeks\", \"lean build\"."
 ---
 
 # income:mvp-scope
