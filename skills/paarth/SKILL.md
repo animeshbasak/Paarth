@@ -2,6 +2,9 @@
 name: paarth
 description: Master entrypoint. Takes a task, classifies it, composes a skill chain, announces the plan, executes. Use whenever the user types /paarth <task> or says "use paarth for X".
 argument-hint: "<task description>"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # PAARTH Router
@@ -56,6 +59,8 @@ fi
 ```
 Output is JSON `{chain: [...], hint: [...|null]}`. **If classifier missing or chain empty:** fall back to keyword matching against the available skills list shown in your system reminders — including the `agent-skills:*` namespace (16 skills imported from agent-skills covering define → plan → build → verify → ship). Pick top-3 by description overlap and ask user.
 
+**Complexity → token budget.** Tag the task `trivial | moderate | complex` (worst-case signal wins). Budgets: trivial ~8k, moderate ~30k, complex ~90k. Prefer targeted grep/search + memory over whole-file reads; stay under budget. The tag also drives the plan gate (step 7) and process depth — see the global `FABLE-MODE × PAARTH` operating rules.
+
 **5. Announce.** Print to the user:
 ```
 PAARTH routing plan for: "<task>"
@@ -87,6 +92,8 @@ fi
 - Classifier returned empty/`mempalace-wake` only AND keyword-match has no high-confidence single skill.
 
 **7. Execute.** For each skill in the chain, invoke via the Skill tool in order, working from the optimized task. Between skills, summarize the artifact produced in one sentence. If a skill fails or user says "stop", halt and report.
+
+**Plan gate (moderate/complex).** Auto-execute applies to *routing*, not to *writing code*. For any moderate/complex chain that implements or changes code, the chain must open with a plan/brainstorm skill and implementation is blocked until a numbered plan (files, order, per-step verification, open questions) is stated — and, for irreversible/destructive work, approved. Trivial chains skip the gate; say so in one line.
 
 **8. Log.** After completion (or halt), append to `~/.paarth/brain/routes.jsonl` (auto-create if missing):
 ```bash
