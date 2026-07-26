@@ -84,9 +84,11 @@ Skills are the source of truth. The classifier composes them into chains; `paart
 
 **Routing & meta** — `paarth` (master entrypoint) · `paarth-learn-loop` (pattern promotion/decay) · `paarth-safety` (reversibility gate) · `paarth-switch` (model control) · `fable-parity` (top-tier discipline on cheaper models) · `dynamic-skills` (hot-reload) · `fanout` (parallel skills)
 
-**Planning & review** — `autoplan` (product→design→eng) · `plan-ceo-review` · `plan-design-review` · `plan-eng-review` · `review` (6-point gate) · `sparc` (5-phase methodology) · `office-hours` (6 YC questions) · `investigate` (root-cause)
+**Planning & review** — `autoplan` (product→design→eng) · `plan-ceo-review` · `plan-design-review` · `plan-eng-review` · `review` (6-point gate) · `sparc` (5-phase methodology) · `office-hours` (6 YC questions) · `investigate` (root-cause) · `pre-build-clarity` (surface ambiguities before any build prompt is written)
 
 **Security & observability** — `cso` (OWASP/STRIDE/secrets) · `aidefence` (prompt-injection + PII) · `observability` (spans, metrics, anomalies)
+
+**Quality flywheel** — `skill-comply` (are skills actually *obeyed*? grades a skill against 3 generated scenarios) · `skill-stocktake` (corpus audit: frontmatter, dead cross-refs, overlap, staleness)
 
 **Cost & model management** — `cost-budget` · `auto-fallback` · `free-llm` · `token-stats`
 
@@ -108,7 +110,7 @@ Skills are the source of truth. The classifier composes them into chains; `paart
 
 ## CLI tools
 
-**27 command-line tools**, each a real executable installed to `~/.local/bin/`.
+**33 command-line tools**, each a real executable installed to `~/.local/bin/`.
 
 ### Routing, learning & orchestration
 | Tool | What it does |
@@ -131,6 +133,16 @@ Skills are the source of truth. The classifier composes them into chains; `paart
 | `paarth-sparc` | 5-phase gated methodology: `init` · `gate` · `advance` · `report` · `status`. |
 | `paarth-testgen` | Coverage gap detection: `scan` · `gap --top N` · `suggest <file>`. |
 | `paarth-aidefence` | Prompt injection + PII scanner over 58 patterns. |
+| `paarth-validate` | Schema-validates every `SKILL.md`, agent, and `hooks.json` against `schemas/`. CI gate. |
+| `paarth-shield` | Self-scan security auditor — out-of-repo hook paths, secrets in tracked files, over-broad grants. |
+| `paarth-catalog` | Counts skills/agents on disk; `--check` fails CI on README count drift, `--write` fixes it. |
+
+### Install integrity
+| Tool | What it does |
+|---|---|
+| `paarth-install-state` | Manifest-driven install fingerprint: `adopt` · `doctor` · `repair`. Knows what PAARTH put where. |
+| `paarth-doctor` | Wrapper for `install-state doctor` — diagnoses drift between the repo and your install. |
+| `paarth-repair` | Wrapper for `install-state repair` — restores drifted or missing installed files. |
 
 ### Autonomy & data
 | Tool | What it does |
@@ -226,7 +238,7 @@ $ paarth-classify "scrape this Cloudflare-protected page"
 Before anything is classified, `bin/paarth-optimize` (brain step 0) rewrites the raw prompt into a tight directive — filler stripped, rambling multi-ask prompts split into numbered steps. Deterministic, no API call, runs inside `UserPromptSubmit`. Kill switch: `PAARTH_OPTIMIZE=0`.
 
 ### Routing rules
-**63 routing rules** (`brain/rules.yaml`) map task signals to chains. `mempalace-wake` always runs first; `verification-before-completion` always runs last on build tasks.
+**63 routing rules** (`skills/paarth/brain/rules.yaml`) map task signals to chains. `mempalace-wake` always runs first; `verification-before-completion` always runs last on build tasks.
 
 ### The learning loop
 Every successful chain logs to `~/.paarth/brain/routes.jsonl`. When the same chain succeeds repeatedly, `paarth-patterns promote` lifts it into `patterns.jsonl`, and the classifier reads patterns *before* static rules — short-circuiting future runs, failure-aware by chain.
@@ -328,7 +340,7 @@ PROMPTS 59   PASS 59   FAIL 0   AVG 0.998
 HARD GATE: PASS  (avg >= 0.90, fails <= 2)
 
 $ ls test/test-*.sh | wc -l
-77
+84
 
 $ paarth-aidefence list | wc -l
 58           # injection + PII patterns
@@ -337,7 +349,9 @@ $ paarth-aidefence list | wc -l
 AIDefence tested on a 100-prompt corpus: **86% of attack prompts caught, 2% false-positive rate on benign code.**
 
 ### CI matrix
-Every PR runs the shell suite + 196 memory tests on `ubuntu-latest` and `macos-latest`, plus the routing bench hard gate, via `.github/workflows/ci.yml` and `bench.yml`.
+Every PR runs the shell suite (`test/run-ci.py`, the parallel runner behind `npm test`) + 196 memory tests on `ubuntu-latest` and `macos-latest`, plus the routing bench hard gate, via `.github/workflows/ci.yml` and `bench.yml`.
+
+Schema contracts back it: `paarth-validate` checks every skill, agent, and hook file against `schemas/`, and `paarth-catalog --check` fails the build if the counts on this page drift from disk. Removals follow [docs/DEPRECATION.md](docs/DEPRECATION.md).
 
 ---
 
@@ -354,13 +368,16 @@ Every PR runs the shell suite + 196 memory tests on `ubuntu-latest` and `macos-l
 
 ```
 PAARTH/
-├── bin/            27 CLI tools + the memory-os MCP server (installed to ~/.local/bin/)
+├── bin/            33 CLI tools + the memory-os MCP server (installed to ~/.local/bin/)
 ├── skills/         56 skills (the source of truth)
 ├── agents/         6 specialist agent personas
 ├── hooks/          9 Claude Code lifecycle hooks (+ 3 helper scripts)
 ├── adapters/       9 IDE rule generators + _shared memory-os lib
 ├── commands/       9 slash-command dispatchers
-├── brain/          rules.yaml (63 rules) + the learning loop
+├── schemas/        5 JSON Schemas — skill · agent · hooks · manifest · install-state
+├── manifests/      install-modules.json — what gets installed where
+├── rules/core/     5 portable policy docs (safety · honesty · discipline · memory · prompt-defense)
+├── docs/           ATTRIBUTION · DEPRECATION policy · design notes
 ├── bench/          59-prompt routing accuracy harness
 ├── bundles/        optional: free-claude-code · hyperframes · local-llms
 ├── test/           bash + python smoke/unit suites
