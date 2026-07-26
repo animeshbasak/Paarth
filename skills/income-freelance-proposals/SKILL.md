@@ -1,6 +1,9 @@
 ---
 name: income:freelance-proposals
-description: [income] Turns a client conversation into a scoped, priced dev-consulting proposal — discovery summary, options table, retainer path, kill criteria. Triggers on "client proposal", "statement of work", "SOW", "consulting offer", "retainer", "scope this engagement".
+description: "[income] Turns a client conversation into a scoped, priced dev-consulting proposal \u2014 discovery summary, options table, retainer path, kill criteria. Triggers on \"client proposal\", \"statement of work\", \"SOW\", \"consulting offer\", \"retainer\", \"scope this engagement\"."
+metadata:
+  origin: paarth-income
+  status: active
 ---
 
 # income:freelance-proposals

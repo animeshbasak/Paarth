@@ -1,6 +1,9 @@
 ---
 name: autopilot
 description: Unattended pattern-driven loop. Discovers pending tasks (markdown checkboxes + routes-halt + tasks.md), predicts the next action using the Wave 1 patterns store, pauses at 90% budget, and cooperates with ScheduleWakeup for cache-warm iterations. Default off. Triggers on "autopilot", "run unattended", "keep working", "loop on the todo list".
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # autopilot

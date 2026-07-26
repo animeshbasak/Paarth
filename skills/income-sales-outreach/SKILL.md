@@ -1,6 +1,9 @@
 ---
 name: income:sales-outreach
-description: [income] Researches a prospect then drafts personalized cold email / LinkedIn outreach with follow-up sequencing. Triggers on "cold outreach", "prospect", "sales email", "outreach sequence", "book a call".
+description: "[income] Researches a prospect then drafts personalized cold email / LinkedIn outreach with follow-up sequencing. Triggers on \"cold outreach\", \"prospect\", \"sales email\", \"outreach sequence\", \"book a call\"."
+metadata:
+  origin: paarth-income
+  status: active
 ---
 
 # Draft Outreach

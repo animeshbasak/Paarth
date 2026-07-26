@@ -1,6 +1,9 @@
 ---
 name: bench
 description: Run the 20-prompt classifier bench and print the score. Use after editing rules.yaml or after adding a new skill that affects routing.
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Bench

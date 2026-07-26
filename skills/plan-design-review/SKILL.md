@@ -2,6 +2,9 @@
 name: plan-design-review
 description: "Designer's pressure-test — rate 10 design dimensions 0–10, identify fixes for anything under 7, propose top-3 highest-leverage changes. Iterative: rate → gap → fix → re-rate."
 argument-hint: "<design artifact: screenshot path, URL, or description>"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Design Plan Review

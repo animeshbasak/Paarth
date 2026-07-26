@@ -1,6 +1,9 @@
 ---
 name: income:linkedin-content
 description: "[income] Turns expertise, articles, or video transcripts into engaging LinkedIn posts with hooks and CTAs. Triggers on \"linkedin post\", \"repurpose for linkedin\", \"linkedin content\"."
+metadata:
+  origin: paarth-income
+  status: active
 ---
 
 # LinkedIn Content

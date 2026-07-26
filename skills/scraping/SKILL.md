@@ -9,6 +9,9 @@ requires:
   anyBins:
     - pip
     - pip3
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # scraping — PAARTH wrapper around Scrapling

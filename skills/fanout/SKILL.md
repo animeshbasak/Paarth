@@ -2,6 +2,9 @@
 name: fanout
 description: Run 2+ skills in parallel via dispatching-parallel-agents and merge their reports. Use when subtasks are independent (no shared state).
 argument-hint: "<skill-a> <skill-b> [<skill-c> ...]"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Fanout

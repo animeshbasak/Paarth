@@ -2,6 +2,9 @@
 name: review
 description: Pre-merge diff review gate. 6-point checklist covers scope drift, implementation fidelity, tests, migrations, TODOs, docs. Flags SQL safety / trust boundary / side-effect bugs. Rates LGTM / Needs Changes / Block.
 argument-hint: "<base branch, default: main>"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Review

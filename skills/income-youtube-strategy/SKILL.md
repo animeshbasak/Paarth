@@ -1,6 +1,9 @@
 ---
 name: income:youtube-strategy
 description: "[income] Data-driven YouTube channel and video concept ideation — titles, hooks, packaging, niche analysis. Triggers on \"youtube video idea\", \"channel strategy\", \"video title\", \"thumbnail concept\"."
+metadata:
+  origin: paarth-income
+  status: active
 ---
 
 # YouTube Strategy

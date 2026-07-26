@@ -2,6 +2,9 @@
 name: office-hours
 description: YC-style office hours intake. Six forcing product questions — customer, wedge, why-now, 10x, evidence, kill-switch. Output is a filled answer doc saved to docs/office-hours/.
 argument-hint: "<feature or idea to pressure-test>"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Office Hours

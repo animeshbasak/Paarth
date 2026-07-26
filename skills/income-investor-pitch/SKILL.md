@@ -1,6 +1,9 @@
 ---
 name: income:investor-pitch
 description: "[income] Builds the narrative and slide-by-slide structure for an investor pitch deck — what each slide must prove, content guidance, and common mistakes to avoid. Triggers on \"pitch deck\", \"investor pitch\", \"fundraise deck\", \"seed round narrative\"."
+metadata:
+  origin: paarth-income
+  status: active
 ---
 
 # income:investor-pitch

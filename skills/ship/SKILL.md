@@ -2,6 +2,9 @@
 name: ship
 description: Full ship pipeline — detect platform, rebase on base, run tests, audit coverage + scope drift, pre-landing review, bump version, update CHANGELOG, commit in bisectable chunks, verification gate, push, open PR. Refuses to ship main/master.
 argument-hint: "<optional: base branch, default main>"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Ship

@@ -10,6 +10,9 @@ triggers:
   - "free claude"
   - "429"
   - "complexity=trivial"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # auto-fallback

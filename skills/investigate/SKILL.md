@@ -2,6 +2,9 @@
 name: investigate
 description: "Root-cause investigation. Enforces the Iron Law — no fixes without investigation first. 4 phases: Reproduce → Isolate → Explain → Verify. Upgrade over systematic-debugging when the bug is worth understanding, not just patching."
 argument-hint: "<bug description or failing test name>"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Investigate

@@ -2,6 +2,9 @@
 name: learn
 description: Persistent per-project learnings. Add a learning, list all learnings, or search. Backed by ~/.paarth/learnings/<project-hash>.jsonl.
 argument-hint: "add \"text\" | list | search \"query\""
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Learn

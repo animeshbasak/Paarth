@@ -1,6 +1,9 @@
 ---
 name: income:cro
-description: [income] Analyzes a marketing page or form and delivers a conversion rate optimization plan with prioritized experiments. Triggers on "CRO", "conversion rate optimization", "this page isn't converting", "improve conversions", "form abandonment", "low conversion rate".
+description: "[income] Analyzes a marketing page or form and delivers a conversion rate optimization plan with prioritized experiments. Triggers on \"CRO\", \"conversion rate optimization\", \"this page isn't converting\", \"improve conversions\", \"form abandonment\", \"low conversion rate\"."
+metadata:
+  origin: paarth-income
+  status: active
 ---
 
 # Conversion Rate Optimization (CRO)

@@ -2,6 +2,9 @@
 name: autoplan
 description: Auto-pipeline a plan through product, design, and eng review sequentially, then synthesize into a single plan artifact. Use when you want the full review stack without invoking skills manually one at a time.
 argument-hint: "<plan text or path>"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Autoplan

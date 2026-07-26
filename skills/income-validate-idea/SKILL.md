@@ -1,6 +1,9 @@
 ---
 name: income:validate-idea
-description: [income] Brutal-honesty startup/product idea validation — payment signals over opinions, demand evidence, kill criteria. Triggers on "validate my idea", "is this worth building", "market validation", "demand check".
+description: "[income] Brutal-honesty startup/product idea validation \u2014 payment signals over opinions, demand evidence, kill criteria. Triggers on \"validate my idea\", \"is this worth building\", \"market validation\", \"demand check\"."
+metadata:
+  origin: paarth-income
+  status: active
 ---
 
 # Idea Validation

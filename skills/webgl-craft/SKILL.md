@@ -17,6 +17,9 @@ description: >
   depth", "make it cinematic". The goal is to route to the right technique reference
   and prevent the default failure mode: reaching for a library when the real answer is
   a specific technique or architectural decision. Last updated: April 2026.
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # WebGL Craft — Technique Library for Premium Creative Web

@@ -14,6 +14,9 @@ triggers:
   - "scroll-linked"
   - "drag gesture"
   - "react animation"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # framer-motion

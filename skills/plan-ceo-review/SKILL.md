@@ -2,6 +2,9 @@
 name: plan-ceo-review
 description: Pressure-test a plan with the CEO lens. Challenges scope via the four-mode framework (EXPANSION / SELECTIVE EXPANSION / HOLD / REDUCTION), rethinks the problem, asks the six forcing product questions, and recommends which mode to execute. Use before committing engineering resources.
 argument-hint: "<plan text or path to plan.md>"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # CEO Plan Review

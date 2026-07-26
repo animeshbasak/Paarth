@@ -1,6 +1,9 @@
 ---
 name: fable-parity
 description: Use when running on any model below the strongest available tier (Opus, Sonnet, Haiku, or a local backend), when a task arrives with time pressure or a pre-supplied diagnosis, or before declaring any build/fix task done. Also use when a chain was routed by paarth on a non-top-tier backend.
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Fable Parity Protocol

@@ -1,6 +1,9 @@
 ---
 name: income:email-marketing
-description: [income] Designs automated email sequences, drip campaigns, and lifecycle flows such as welcome, nurture, and re-engagement series. Triggers on "email sequence", "drip campaign", "nurture sequence", "welcome series", "email automation", "email cadence".
+description: "[income] Designs automated email sequences, drip campaigns, and lifecycle flows such as welcome, nurture, and re-engagement series. Triggers on \"email sequence\", \"drip campaign\", \"nurture sequence\", \"welcome series\", \"email automation\", \"email cadence\"."
+metadata:
+  origin: paarth-income
+  status: active
 ---
 
 # Email Sequence Design

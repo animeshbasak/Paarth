@@ -1,6 +1,9 @@
 ---
 name: testgen
 description: Coverage gap detection + test scaffolding. Calls the project's own coverage tool (jest/vitest/pytest/tarpaulin/go-cover), normalizes the JSON output, ranks files by gap × LOC, and emits a markdown skeleton naming the tests to write — never the bodies. Triggers on "coverage", "untested", "test coverage", "testgen", "tdd gap", "scaffold tests", "coverage gap".
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # testgen

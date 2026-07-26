@@ -15,6 +15,9 @@ triggers:
   - skill registry
   - sync skills
   - jcode
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # dynamic-skills

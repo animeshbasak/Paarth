@@ -1,6 +1,9 @@
 ---
 name: agent-pool
 description: Multi-Claude-Code session orchestration. Spawn, list, tag, and abandon parallel coding agents — each with its own scoped context window, working directory, and conversation history. Triggers on "agent pool", "spawn agent", "spawn another claude", "parallel sessions", "dispatch agent", "octogent", "multi-agent orchestration", "claude code session".
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # agent-pool

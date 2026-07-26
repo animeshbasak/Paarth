@@ -1,6 +1,9 @@
 ---
 name: income:product-launch
-description: [income] Plans a product launch, feature announcement, or go-to-market release strategy including Product Hunt and post-launch follow-through. Triggers on "launch", "Product Hunt", "go-to-market", "beta launch", "launch checklist", "GTM plan".
+description: "[income] Plans a product launch, feature announcement, or go-to-market release strategy including Product Hunt and post-launch follow-through. Triggers on \"launch\", \"Product Hunt\", \"go-to-market\", \"beta launch\", \"launch checklist\", \"GTM plan\"."
+metadata:
+  origin: paarth-income
+  status: active
 ---
 
 # Launch Strategy

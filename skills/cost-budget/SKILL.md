@@ -1,6 +1,9 @@
 ---
 name: cost-budget
 description: Per-day Anthropic budget alerts and auto-downgrade. Reads ~/.paarth/cost/budget.json, emits tiered alerts at 50/75/90/100% of daily budget, and drops auto-downgrade.flag for the auto-fallback skill at 0.9. Use when user says "set budget", "alert me at 90%", "downgrade at threshold", "show today's spend".
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # cost-budget

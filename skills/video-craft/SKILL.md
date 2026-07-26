@@ -15,6 +15,9 @@ description: >
   realtime UI motion — that is webgl-craft territory. video-craft is the path
   when the deliverable is a rendered video file.
 argument-hint: "[recipe-name | composition.html]"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # Video Craft — HTML Compositions to MP4 via hyperframes

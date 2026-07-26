@@ -13,6 +13,9 @@ triggers:
   - "canary"
   - "auto fallback"
   - "/paarth-switch"
+metadata:
+  origin: paarth
+  status: active
 ---
 
 # paarth-switch
