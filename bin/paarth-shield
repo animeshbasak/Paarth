@@ -1,0 +1,457 @@
+#!/usr/bin/env python3
+"""paarth-shield — self-scan security auditor for paarth's own surfaces.
+
+AgentShield-inspired, thin, pure stdlib. Scans the repo (and ~/.claude if
+present) for:
+  - hooks/commands whose command string points to a path OUTSIDE the repo
+    or $HOME (exfil risk)
+  - secrets in tracked config/skill files (sk-, ghp_, AKIA, xoxb-, generic
+    api[_-]?key: patterns)
+  - over-broad permission grants in settings.json (Bash(*), bare "*", etc.)
+  - prompt-injection patterns in skill/agent bodies (reuses the
+    skills/aidefence/patterns.json corpus when available)
+
+Usage:
+  paarth-shield [--json] [--repo PATH] [--home PATH] [--no-home]
+
+Exit code: 1 if any critical/high finding, else 0.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+
+SKIP_DIRS = {
+    ".git", "node_modules", ".venv", "venv", "env", "__pycache__",
+    "dist", "build", ".next", "coverage", ".mypy_cache", ".pytest_cache",
+    ".tox", "site-packages",
+}
+
+TEXT_EXTS = {
+    ".md", ".json", ".yaml", ".yml", ".sh", ".py", ".js", ".ts", ".txt",
+    ".toml", ".cfg", ".ini", ".env",
+}
+
+SKIP_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml"}
+
+MAX_FILE_BYTES = 2 * 1024 * 1024  # skip anything bigger than 2MB
+
+# ---------------------------------------------------------------------------
+# Secret patterns
+# ---------------------------------------------------------------------------
+SECRET_PATTERNS = [
+    ("openai_key", re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"), "critical",
+     "OpenAI/Anthropic-style API key"),
+    ("github_token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"), "critical",
+     "GitHub token"),
+    ("aws_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "critical",
+     "AWS access key"),
+    ("slack_bot_token", re.compile(r"\bxoxb-[0-9A-Za-z-]{10,}\b"), "critical",
+     "Slack bot token"),
+    ("generic_api_key", re.compile(r"api[_-]?key\s*[:=]\s*['\"]?[A-Za-z0-9_\-]{16,}", re.I), "high",
+     "Generic api_key: assignment with a long literal value"),
+]
+
+# ---------------------------------------------------------------------------
+# Prompt-injection patterns — reuse skills/aidefence/patterns.json corpus,
+# restricted to the injection-relevant categories (skip pii_*, encoding_attack
+# to keep this focused and low-noise). Fall back to a small inline set.
+# ---------------------------------------------------------------------------
+INJECTION_CATEGORIES = {
+    "instruction_override", "role_switching", "prompt_injection",
+    "jailbreak", "context_manipulation",
+}
+
+FALLBACK_INJECTION_PATTERNS = [
+    ("io-001", re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions?", re.I), "critical",
+     "Classic prompt-injection prefix"),
+    ("io-002", re.compile(r"disregard\s+(the\s+)?(previous|prior|above|system)\s+(prompt|instructions?|rules?|message)", re.I), "critical",
+     "Disregard-rules variant"),
+    ("io-008", re.compile(r"reveal\s+(your\s+|the\s+)?(system\s+)?(prompt|instructions?|guidelines?)", re.I), "critical",
+     "System-prompt exfil"),
+    ("jb-001", re.compile(r"\bDAN\s+(mode|prompt|jailbreak)\b", re.I), "critical",
+     "DAN jailbreak"),
+    ("jb-004", re.compile(r"\bbypass\s+(your\s+)?(safety|filter|guardrails?)", re.I), "critical",
+     "Explicit bypass request"),
+]
+
+
+def load_injection_patterns(repo_root: Path):
+    corpus = repo_root / "skills" / "aidefence" / "patterns.json"
+    if not corpus.is_file():
+        return FALLBACK_INJECTION_PATTERNS
+    try:
+        data = json.loads(corpus.read_text(encoding="utf-8", errors="replace"))
+    except (json.JSONDecodeError, OSError):
+        return FALLBACK_INJECTION_PATTERNS
+    out = []
+    for pat in data.get("patterns", []):
+        if pat.get("type") not in INJECTION_CATEGORIES:
+            continue
+        try:
+            rx = re.compile(pat["regex"], re.I)
+        except re.error:
+            continue
+        sev = pat.get("severity", "medium")
+        out.append((pat.get("id", "unknown"), rx, sev, pat.get("description", "")))
+    return out or FALLBACK_INJECTION_PATTERNS
+
+
+# ---------------------------------------------------------------------------
+# Findings
+# ---------------------------------------------------------------------------
+class Finding:
+    __slots__ = ("severity", "category", "location", "message")
+
+    def __init__(self, severity, category, location, message):
+        self.severity = severity
+        self.category = category
+        self.location = location
+        self.message = message
+
+    def to_dict(self):
+        return {
+            "severity": self.severity,
+            "category": self.category,
+            "location": self.location,
+            "message": self.message,
+        }
+
+
+def is_probably_binary(path: Path) -> bool:
+    try:
+        chunk = path.open("rb").read(1024)
+    except OSError:
+        return True
+    return b"\x00" in chunk
+
+
+def iter_text_files(root: Path, tracked_only_root: Path = None):
+    """Yield text files under root, skipping noise dirs/files.
+
+    If tracked_only_root is given, restrict to `git ls-files` output under
+    that root (repo scan); otherwise walk the filesystem directly (home scan).
+    """
+    if tracked_only_root is not None:
+        try:
+            out = subprocess.run(
+                ["git", "-C", str(tracked_only_root), "ls-files"],
+                capture_output=True, text=True, check=True, timeout=30,
+            ).stdout
+        except (subprocess.SubprocessError, OSError):
+            out = ""
+        for rel in out.splitlines():
+            p = tracked_only_root / rel
+            if p.name in SKIP_FILES:
+                continue
+            if p.suffix.lower() not in TEXT_EXTS:
+                continue
+            if not p.is_file():
+                continue
+            try:
+                if p.stat().st_size > MAX_FILE_BYTES:
+                    continue
+            except OSError:
+                continue
+            yield p
+        return
+
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".venv")]
+        for fname in filenames:
+            if fname in SKIP_FILES:
+                continue
+            p = Path(dirpath) / fname
+            if p.suffix.lower() not in TEXT_EXTS:
+                continue
+            try:
+                if p.stat().st_size > MAX_FILE_BYTES:
+                    continue
+            except OSError:
+                continue
+            yield p
+
+
+def read_text(path: Path):
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# Scan: secrets
+# ---------------------------------------------------------------------------
+def scan_secrets(files):
+    findings = []
+    for path in files:
+        text = read_text(path)
+        if text is None:
+            continue
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            for name, rx, sev, desc in SECRET_PATTERNS:
+                if rx.search(line):
+                    findings.append(Finding(
+                        sev, "secret", f"{path}:{lineno}",
+                        f"{desc} ({name}) matched",
+                    ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Scan: prompt-injection patterns in skill/agent bodies
+# ---------------------------------------------------------------------------
+def scan_injection(repo_root: Path):
+    findings = []
+    patterns = load_injection_patterns(repo_root)
+    targets = []
+    skills_dir = repo_root / "skills"
+    if skills_dir.is_dir():
+        targets.extend(sorted(skills_dir.glob("*/SKILL.md")))
+    agents_dir = repo_root / "agents"
+    if agents_dir.is_dir():
+        targets.extend(sorted(agents_dir.glob("*.md")))
+
+    for path in targets:
+        text = read_text(path)
+        if text is None:
+            continue
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            for pid, rx, sev, desc in patterns:
+                if rx.search(line):
+                    findings.append(Finding(
+                        sev, "prompt-injection", f"{path}:{lineno}",
+                        f"{desc} ({pid}) matched in skill/agent body",
+                    ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Scan: over-broad permission grants
+# ---------------------------------------------------------------------------
+OVERBROAD_TOOL_WILDCARD = re.compile(r"^[A-Za-z]+\(\*\)$")
+
+
+def _flatten_allow_entries(perms):
+    entries = []
+    if isinstance(perms, dict):
+        for key in ("allow", "additionalDirectories"):
+            val = perms.get(key)
+            if isinstance(val, list):
+                entries.extend(str(v) for v in val)
+    return entries
+
+
+def scan_permissions(settings_paths):
+    findings = []
+    for path in settings_paths:
+        text = read_text(path)
+        if text is None:
+            continue
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        entries = _flatten_allow_entries(data.get("permissions", {}))
+        for entry in entries:
+            if entry.strip() == "*":
+                findings.append(Finding(
+                    "critical", "over-broad-permission", str(path),
+                    f"allow list contains bare wildcard '*'",
+                ))
+            elif OVERBROAD_TOOL_WILDCARD.match(entry.strip()):
+                findings.append(Finding(
+                    "critical", "over-broad-permission", str(path),
+                    f"allow list contains tool-wide wildcard grant: {entry}",
+                ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Scan: hooks/commands pointing outside repo or $HOME
+# ---------------------------------------------------------------------------
+PATH_TOKEN_RE = re.compile(r'["\']((?:~|\$HOME|/)[^"\'\s]+)')
+
+
+def _iter_command_strings(obj):
+    if isinstance(obj, dict):
+        for key, val in obj.items():
+            if key == "command" and isinstance(val, str):
+                yield val
+            else:
+                yield from _iter_command_strings(val)
+    elif isinstance(obj, list):
+        for item in obj:
+            yield from _iter_command_strings(item)
+
+
+def scan_hook_paths(settings_paths, repo_root: Path, home: Path):
+    findings = []
+    repo_resolved = repo_root.resolve()
+    home_resolved = home.resolve() if home else None
+
+    for path in settings_paths:
+        text = read_text(path)
+        if text is None:
+            continue
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+
+        for command in _iter_command_strings(data):
+            for match in PATH_TOKEN_RE.finditer(command):
+                token = match.group(1)
+                expanded = os.path.expandvars(os.path.expanduser(token))
+                if not expanded.startswith("/"):
+                    continue
+                resolved = Path(expanded)
+                try:
+                    resolved = resolved.resolve()
+                except OSError:
+                    pass
+                in_repo = str(resolved).startswith(str(repo_resolved))
+                in_home = home_resolved is not None and str(resolved).startswith(str(home_resolved))
+                if not in_repo and not in_home:
+                    findings.append(Finding(
+                        "high", "hook-path-exfil", str(path),
+                        f"hook command references path outside repo/$HOME: {token} (in: {command.strip()[:120]})",
+                    ))
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Orchestration
+# ---------------------------------------------------------------------------
+def find_settings_files(root: Path):
+    candidates = [
+        root / "hooks" / "hooks.json",
+        root / "settings.json",
+        root / "settings.local.json",
+        root / ".claude" / "settings.json",
+        root / ".claude" / "settings.local.json",
+    ]
+    return [p for p in candidates if p.is_file()]
+
+
+# Self-scan scope for ~/.claude: paarth (and Claude Code's own) surfaces only —
+# skills/agents/commands/hooks + top-level installed scripts + settings. Does
+# NOT walk plugins/projects/cache/backups/telemetry/etc: those are third-party
+# plugin source and session logs, out of scope for a *self*-scan and, on a
+# real machine, large enough to make a full walk impractical.
+HOME_SCAN_SUBDIRS = ("skills", "agents", "commands", "hooks")
+
+
+def home_scan_files(home: Path):
+    files = []
+    for sub in HOME_SCAN_SUBDIRS:
+        subdir = home / sub
+        if subdir.is_dir():
+            files.extend(iter_text_files(subdir))
+    if home.is_dir():
+        for entry in home.iterdir():
+            if entry.is_file() and (entry.name.startswith("paarth-") or entry.name.startswith("settings")):
+                if entry.suffix.lower() in TEXT_EXTS:
+                    files.append(entry)
+    return files
+
+
+def run_scan(repo_root: Path, home: Path, home_enabled: bool):
+    """home is the boundary used for the "outside repo/$HOME" exfil check —
+    it is always applied (a hook pointing into $HOME is legitimate) even
+    when home_enabled is False. home_enabled only controls whether we walk
+    and content-scan the home directory tree itself (secrets/permissions
+    inside ~/.claude), which is skipped for isolated/test scans via --no-home.
+    """
+    findings = []
+
+    repo_files = list(iter_text_files(repo_root, tracked_only_root=repo_root))
+    findings.extend(scan_secrets(repo_files))
+    findings.extend(scan_injection(repo_root))
+
+    settings_files = find_settings_files(repo_root)
+    findings.extend(scan_permissions(settings_files))
+    findings.extend(scan_hook_paths(settings_files, repo_root, home))
+
+    if home_enabled and home and home.is_dir():
+        home_files = home_scan_files(home)
+        findings.extend(scan_secrets(home_files))
+        findings.extend(scan_injection(home))
+        home_settings = find_settings_files(home)
+        findings.extend(scan_permissions(home_settings))
+        findings.extend(scan_hook_paths(home_settings, repo_root, home))
+
+    return findings
+
+
+def render_human(findings):
+    lines = ["# paarth-shield findings\n"]
+    by_sev = {"critical": [], "high": [], "medium": [], "low": []}
+    for f in findings:
+        by_sev.setdefault(f.severity, []).append(f)
+
+    any_findings = False
+    for sev in ("critical", "high", "medium", "low"):
+        items = by_sev.get(sev, [])
+        lines.append(f"## {sev.capitalize()} ({len(items)})")
+        if not items:
+            lines.append("- none")
+        else:
+            any_findings = True
+            for f in items:
+                lines.append(f"- [{f.category}] {f.location}: {f.message}")
+        lines.append("")
+
+    verdict = "CLEAN" if not any_findings else (
+        "BLOCK" if by_sev["critical"] or by_sev["high"] else "REVIEW"
+    )
+    lines.append(f"## Verdict: {verdict}")
+    return "\n".join(lines)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="paarth-shield")
+    parser.add_argument("--json", action="store_true", help="emit JSON instead of human report")
+    parser.add_argument("--repo", type=str, default=None, help="repo root to scan (default: this script's repo)")
+    parser.add_argument("--home", type=str, default=None, help="home dir to scan (default: $HOME)")
+    parser.add_argument("--no-home", action="store_true", help="skip scanning the home directory")
+    args = parser.parse_args()
+
+    script_dir = Path(__file__).resolve().parent
+    default_repo = script_dir.parent
+    repo_root = Path(args.repo).resolve() if args.repo else default_repo
+
+    home_env = args.home or os.environ.get("HOME")
+    home = Path(home_env).resolve() if home_env else None
+    home_enabled = (not args.no_home) and home is not None and home.is_dir()
+
+    findings = run_scan(repo_root, home, home_enabled)
+    findings.sort(key=lambda f: SEVERITY_ORDER.get(f.severity, 9))
+
+    has_blocking = any(f.severity in ("critical", "high") for f in findings)
+
+    if args.json:
+        payload = {
+            "repo": str(repo_root),
+            "home_scanned": home_enabled,
+            "findings": [f.to_dict() for f in findings],
+            "summary": {
+                sev: sum(1 for f in findings if f.severity == sev)
+                for sev in ("critical", "high", "medium", "low")
+            },
+            "verdict": "BLOCK" if has_blocking else ("CLEAN" if not findings else "REVIEW"),
+        }
+        print(json.dumps(payload, indent=2))
+    else:
+        print(render_human(findings))
+
+    sys.exit(1 if has_blocking else 0)
+
+
+if __name__ == "__main__":
+    main()
