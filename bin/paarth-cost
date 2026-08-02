@@ -2,6 +2,13 @@
 # Usage: paarth-cost [today|week|all] [--json]
 # Reads ~/.paarth/cost/calls.jsonl (mixed v1/v2 records), groups by model, prints $ cost table + coach note.
 # --json emits machine-readable output (used by paarth-limit-watch.sh hook).
+#
+# Honesty: every figure carries its provenance — measured / estimated / unavailable.
+#   measured    real token counts (v2 schema) priced from a real rate card
+#   estimated   derived with a named approximation (see the legend the table prints)
+#   unavailable no data — the figure is absent, NOT zero
+# An unknown spend is never rendered as "$0.00". In --json, the numeric fields keep
+# their existing types and names so consumers don't break; provenance is additive.
 set -euo pipefail
 RANGE="today"
 JSON_MODE=0
@@ -16,9 +23,10 @@ FILE="$HOME/.paarth/cost/calls.jsonl"
 
 if [[ ! -f "$FILE" ]]; then
   if [[ "$JSON_MODE" -eq 1 ]]; then
-    echo '{"range":"'"$RANGE"'","total_usd":0,"by_model":{},"pct_of_plan":0,"time_to_5h_reset_minutes":300,"recent_429_count_60s":0}'
+    echo '{"range":"'"$RANGE"'","total_usd":0,"total_usd_provenance":"unavailable","by_model":{},"pct_of_plan":0,"time_to_5h_reset_minutes":300,"recent_429_count_60s":0}'
   else
     echo "no cost data yet (file not found: $FILE)"
+    echo "spend: unavailable (no cost records written yet — unavailable, not zero)"
   fi
   exit 0
 fi
@@ -85,6 +93,13 @@ def record_usd(rec) -> float:
 agg_tokens = collections.Counter()  # by tier (for table)
 agg_usd = collections.defaultdict(float)
 recent_429_count = 0
+# Provenance tracking. A tier is `estimated` when its dollar figure rests on a named
+# approximation rather than a real rate card applied to real dimensions:
+#   - tier `unknown`: the model string matched no known tier, so it is priced from
+#     the invented `unknown` fallback rates — a guess, not a published price.
+#   - any v1-schema record: `tokens` is treated as output-only, so input/cache
+#     tokens are unpriced and the figure is a floor, not a total.
+est_reasons = collections.defaultdict(set)  # tier -> {reason, ...}
 for line in open(path):
     line = line.strip()
     if not line:
@@ -100,6 +115,9 @@ for line in open(path):
           tot = sum(int(r.get(k, 0) or 0) for k in ('input_tokens','output_tokens','cache_write_tokens','cache_read_tokens'))
         else:
           tot = int(r.get('tokens', 0) or 0)
+          est_reasons[tier].add('v1-record: `tokens` priced as output-only; input/cache unpriced')
+        if tier == 'unknown':
+          est_reasons[tier].add('unrecognized model: priced from fallback rates, not a published rate card')
         agg_tokens[tier] += tot
         agg_usd[tier] += record_usd(r)
         if r.get('http_status') == 429 and (now - t).total_seconds() <= 60:
@@ -107,8 +125,26 @@ for line in open(path):
     except Exception:
         continue
 
+def provenance(tier: str) -> str:
+    return 'estimated' if est_reasons.get(tier) else 'measured'
+
+has_records = sum(agg_tokens.values()) > 0
+if not has_records:
+    total_provenance = 'unavailable'
+elif any(est_reasons.get(t) for t in agg_tokens):
+    total_provenance = 'estimated'
+else:
+    total_provenance = 'measured'
+
 total = sum(agg_usd.values())
-by_model = {tier: {"tokens": agg_tokens[tier], "usd": round(agg_usd[tier], 4)} for tier in agg_tokens}
+by_model = {
+    tier: {
+        "tokens": agg_tokens[tier],
+        "usd": round(agg_usd[tier], 4),
+        "provenance": provenance(tier),
+    }
+    for tier in agg_tokens
+}
 
 plan_limit = float(os.environ.get('PAARTH_PLAN_LIMIT_USD', '20'))
 pct_of_plan = (total / plan_limit) if plan_limit > 0 else 0
@@ -136,29 +172,45 @@ if json_mode:
     out = {
         "range": rng,
         "total_usd": round(total, 4),
+        "total_usd_provenance": total_provenance,
         "by_model": by_model,
         "pct_of_plan": round(pct_of_plan, 4),
+        # pct_of_plan is only as trustworthy as total_usd — it inherits its provenance.
+        "pct_of_plan_provenance": total_provenance,
         "time_to_5h_reset_minutes": time_to_5h_reset,
+        # Derived from the oldest record in the 5h window, not from a billing API.
+        "time_to_5h_reset_minutes_provenance": "estimated",
         "recent_429_count_60s": recent_429_count,
+        "recent_429_count_60s_provenance": "measured",
         "plan_limit_usd": plan_limit,
         "pricing_version": "2026-Q2",
     }
+    if est_reasons:
+        out["estimation_reasons"] = {t: sorted(rs) for t, rs in sorted(est_reasons.items())}
     print(json.dumps(out))
     sys.exit(0)
 
-if sum(agg_tokens.values()) == 0:
+if not has_records:
     print(f"no records in range: {rng}")
+    print("spend: unavailable (no records in range — unavailable, not zero)")
     sys.exit(0)
 
-print(f"{'model':8} {'tokens':>12}  {'$':>8}")
-print('-' * 32)
+print(f"{'model':8} {'tokens':>12}  {'$':>8}  source")
+print('-' * 48)
 for m in ('opus', 'sonnet', 'haiku', 'local', 'unknown'):
     tok = agg_tokens.get(m, 0)
     if tok == 0:
         continue
-    print(f"{m:8} {tok:>12,}  ${agg_usd[m]:>7.2f}")
-print('-' * 32)
-print(f"{'TOTAL':8} {sum(agg_tokens.values()):>12,}  ${total:>7.2f}")
+    print(f"{m:8} {tok:>12,}  ${agg_usd[m]:>7.2f}  {provenance(m)}")
+print('-' * 48)
+print(f"{'TOTAL':8} {sum(agg_tokens.values()):>12,}  ${total:>7.2f}  {total_provenance}")
+
+if est_reasons:
+    print()
+    print("estimated — why:")
+    for tier, reasons in sorted(est_reasons.items()):
+        for reason in sorted(reasons):
+            print(f"  {tier}: {reason}")
 
 opus = agg_tokens.get('opus', 0)
 haiku = agg_tokens.get('haiku', 0)

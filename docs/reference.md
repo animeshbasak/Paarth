@@ -256,6 +256,7 @@ PAARTH/
 ├── manifests/      install-modules.json — what gets installed where
 ├── rules/core/     5 portable policy docs (safety · honesty · discipline · memory · prompt-defense)
 ├── docs/           ATTRIBUTION · DEPRECATION policy · design notes
+├── architecture/   archive/ — recon docs for explored-and-archived designs
 ├── bench/          59-prompt routing accuracy harness
 ├── bundles/        optional: free-claude-code · hyperframes · local-llms
 ├── test/           bash + python smoke/unit suites
@@ -290,6 +291,8 @@ Schema contracts back it: `paarth-validate` checks every skill, agent, and hook 
 2. **Vector-on-by-default decision** — once `bench --real` data accumulates across machines, decide whether semantic recall ships enabled.
 3. **Copilot/Antigravity graduation** — both adapters are experimental pending upstream MCP support; revisit quarterly.
 4. **Windows support** — `cron_install` and the shell adapters assume POSIX; the Python server is already portable.
+
+**Explored and archived:** a gateway-backed `omni` backend (OmniRoute Phase 1A). Archived to branch `spike/omniroute-1a` rather than merged — PAARTH routes tasks, it does not operate a gateway process. The durable findings, and what a native router should reuse from them, are in [OMNIROUTE-LESSONS.md](OMNIROUTE-LESSONS.md).
 
 ---
 

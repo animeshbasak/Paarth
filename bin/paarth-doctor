@@ -1,7 +1,133 @@
 #!/usr/bin/env bash
-# paarth-doctor — thin wrapper: diagnose install drift against the recorded state.
-# All args forwarded to `paarth-install-state doctor` (see that tool for flags:
-#   --root DIR  --repo DIR  --json  --verbose).
+# paarth-doctor — one diagnostic entry point.
+#
+#   1. install drift: forwards to `paarth-install-state doctor`
+#      (flags: --root DIR  --repo DIR  --json  --verbose)
+#   2. state hygiene: audits ~/.paarth permissions — dirs 0700, files 0600.
+#      Secrets and cost history live there; group/world-readable state is a leak.
+#
+# Extra flag owned by this wrapper:
+#   --fix-perms   repair the permissions it reports (chmod only, never deletes)
+#
+# Exit code is non-zero if EITHER check reports a problem, so CI can gate on it.
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec python3 "$DIR/paarth-install-state" doctor "$@"
+STATE_DIR="${PAARTH_STATE_DIR:-$HOME/.paarth}"
+
+FIX_PERMS=0
+JSON_MODE=0
+ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --fix-perms) FIX_PERMS=1 ;;
+    --json)      JSON_MODE=1; ARGS+=("$arg") ;;
+    *)           ARGS+=("$arg") ;;
+  esac
+done
+
+set +e
+INSTALL_OUT="$(python3 "$DIR/paarth-install-state" doctor ${ARGS[@]+"${ARGS[@]}"} 2>&1)"
+INSTALL_RC=$?
+set -e
+
+# In --json mode the permissions result is merged into the install-state object so
+# stdout stays a single valid JSON document for existing consumers.
+python3 - "$STATE_DIR" "$FIX_PERMS" "$JSON_MODE" "$INSTALL_RC" "$INSTALL_OUT" <<'PY'
+import json, os, stat, sys
+
+state_dir, fix, json_mode, install_rc, install_out = (
+    sys.argv[1], sys.argv[2] == "1", sys.argv[3] == "1", int(sys.argv[4]), sys.argv[5]
+)
+
+def want(path: str, is_dir: bool) -> int:
+    if is_dir:
+        return 0o700
+    # Defensive: nothing under ~/.paarth is executable today, but if something
+    # becomes so, keep it runnable by the owner rather than silently breaking it.
+    return 0o700 if os.stat(path).st_mode & stat.S_IXUSR else 0o600
+
+drifted, fixed, errors = [], [], []
+if os.path.isdir(state_dir):
+    for root, dirs, files in os.walk(state_dir):
+        for name in list(dirs) + list(files):
+            p = os.path.join(root, name)
+            if os.path.islink(p):
+                continue  # never chmod through a symlink
+            try:
+                is_dir = os.path.isdir(p)
+                actual = os.stat(p).st_mode & 0o777
+                expected = want(p, is_dir)
+            except OSError as e:
+                errors.append({"path": p, "error": str(e)})
+                continue
+            if actual == expected:
+                continue
+            entry = {
+                "path": os.path.relpath(p, state_dir),
+                "actual": oct(actual),
+                "expected": oct(expected),
+            }
+            if fix:
+                try:
+                    os.chmod(p, expected)
+                    fixed.append(entry)
+                except OSError as e:
+                    errors.append({"path": p, "error": str(e)})
+            else:
+                drifted.append(entry)
+    # The state root itself
+    try:
+        actual = os.stat(state_dir).st_mode & 0o777
+        if actual != 0o700:
+            entry = {"path": ".", "actual": oct(actual), "expected": "0o700"}
+            if fix:
+                os.chmod(state_dir, 0o700)
+                fixed.append(entry)
+            else:
+                drifted.append(entry)
+    except OSError as e:
+        errors.append({"path": state_dir, "error": str(e)})
+
+perms_rc = 1 if (drifted or errors) else 0
+perms = {
+    "state_dir": state_dir,
+    "exists": os.path.isdir(state_dir),
+    "drifted_count": len(drifted),
+    "fixed_count": len(fixed),
+    "drifted": drifted,
+    "fixed": fixed,
+    "errors": errors,
+}
+
+if json_mode:
+    try:
+        doc = json.loads(install_out)
+    except Exception:
+        doc = {"install_doctor_raw": install_out}
+    doc["state_permissions"] = perms
+    print(json.dumps(doc, indent=2))
+else:
+    print(install_out)
+    print()
+    if not os.path.isdir(state_dir):
+        print(f"state hygiene: {state_dir} does not exist — nothing to audit.")
+    elif fixed:
+        print(f"state hygiene: repaired {len(fixed)} path(s) in {state_dir} (dirs 0700, files 0600).")
+        for e in fixed[:10]:
+            print(f"  fixed {e['actual']} -> {e['expected']}  {e['path']}")
+        if len(fixed) > 10:
+            print(f"  ... and {len(fixed) - 10} more")
+    elif drifted:
+        print(f"state hygiene: {len(drifted)} path(s) in {state_dir} are more permissive than they should be.")
+        for e in drifted[:10]:
+            print(f"  {e['actual']} (want {e['expected']})  {e['path']}")
+        if len(drifted) > 10:
+            print(f"  ... and {len(drifted) - 10} more")
+        print("  Run `paarth-doctor --fix-perms` to repair.")
+    else:
+        print(f"state hygiene: {state_dir} permissions clean (dirs 0700, files 0600).")
+    for e in errors:
+        print(f"  ! {e['path']}: {e['error']}")
+
+sys.exit(1 if (install_rc != 0 or perms_rc != 0) else 0)
+PY

@@ -4,6 +4,8 @@
 
 # PAARTH
 
+**Proactive Agentic AI for Routing, Telemetry & Heuristics**
+
 **Your AI coding assistant, with a memory, a seatbelt, and a budget.**
 
 A free, open-source layer that installs *under* the AI tool you already use — Claude Code, Cursor, Copilot, and six others — and fixes what they all get wrong: forgetting your project between chats, running dangerous commands, and burning your token budget.
@@ -39,7 +41,7 @@ Five jobs, all automatic after one install:
 | 🧭 | **Picks the right playbook** | Type `/paarth fix the dark mode bug` and your AI follows a proven debugging checklist instead of improvising. **56 skills**, chosen by a router that learns which ones work. |
 | 🧠 | **Remembers** | Decisions and corrections survive between sessions *and between tools*. Ask "how do we round billing amounts?" next month, get the answer your team agreed on. |
 | 🛑 | **Stops disasters** | A safety gate blocks `rm -rf`, force-pushes, database drops, and `.env` edits *before* they execute. |
-| 💰 | **Watches your bill** | Real daily spend, alerts at your budget, automatic fallback to a free local model when you hit the 4 PM rate limit. |
+| 💰 | **Watches your bill** | Real daily spend, tiered budget alerts, and automatic fallback to a free local model when you hit the 4 PM rate limit. |
 | 🔌 | **One setup, nine tools** | Write your rules once; PAARTH compiles them natively for Claude Code, Cursor, Copilot, Gemini, Windsurf, Codex, Continue, Aider, and Antigravity. |
 
 No server. No account. No telemetry. Every capability is a readable file on your machine — nothing is magic.

@@ -6,7 +6,14 @@ All notable changes to PAARTH (formerly SuperAgent, renamed in v4.0.0) are docum
 
 ## Unreleased
 
-_Nothing yet._
+### Changed
+
+- OmniRoute continuity spike archived to `spike/omniroute-1a` (tag `spike/omniroute-1a-snapshot`); lessons in [docs/OMNIROUTE-LESSONS.md](docs/OMNIROUTE-LESSONS.md). Phase 1A was never merged to `main` — PAARTH routes tasks and does not operate a gateway process. Recon documents kept in `architecture/archive/`.
+- `paarth-cost` now labels every figure it prints as **measured**, **estimated**, or **unavailable**. An unknown value is never rendered as `$0.00`. Carried over from the spike's honesty discipline; no gateway dependency.
+
+### Security
+
+- `paarth-doctor` audits `~/.paarth` permissions (files `0600`, dirs `0700`) and reports drift; `paarth-doctor --fix-perms` repairs it.
 
 ---
 
