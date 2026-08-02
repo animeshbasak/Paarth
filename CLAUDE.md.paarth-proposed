@@ -1,0 +1,10 @@
+# Proposed CLAUDE.md additions from PAARTH distill hook
+
+<!-- paarth:auto-learnings -->
+## Auto-distilled learnings
+
+- (2026-07-30) Never ship a guessed endpoint, flag, or env var name. If the installed docs differ
+- (2026-07-30) Do not restructure anything else in this file.
+- (2026-08-01) actually run against the OmniRoute endpoint — no local or direct session may
+- (2026-08-01) no budget enforcement.` Quickstart and docs never suggest `eval env` for omni.
+- (2026-08-01) no duplicate tool calls · D4 gateway killed mid-session → supervisor restore →

@@ -1,0 +1,51 @@
+{
+  "_comment": "Template consumed by apply-combos.sh. Model id fields are NOT hardcoded here on purpose — OmniRoute's model catalogs are provider-managed and change over time, and this session could not verify current real model ids for qoder/zai/zai-web/cerebras/deepseek without fabricating them (see architecture/LLD-omniroute.md §5). apply-combos.sh resolves every ${...} placeholder from ~/.paarth/omni/config.json's `provider_models` map and refuses to apply a combo if any required placeholder is still unresolved.",
+  "compo_schema_citation": "src/shared/validation/schemas/combo.ts createComboSchema (verified 2026-08-01)",
+  "combos": {
+    "paarth-dev": {
+      "name": "paarth-dev",
+      "description": "PAARTH continuity ladder: subscription -> API key -> free cloud coders -> local Ollama floor",
+      "strategy": "priority",
+      "config": {
+        "compressionMode": "off"
+      },
+      "models": [
+        { "provider": "claude",       "model": "${OMNI_MODEL_claude}",       "label": "L0 subscription (OAuth)" },
+        { "provider": "anthropic",    "model": "${OMNI_MODEL_anthropic}",    "label": "L1 API key" },
+        { "provider": "qoder",        "model": "${OMNI_MODEL_qoder}",        "label": "L2 free cloud coder" },
+        { "provider": "zai",         "model": "${OMNI_MODEL_zai}",          "label": "L2 free cloud coder" },
+        { "provider": "zai-web",     "model": "${OMNI_MODEL_zai-web}",      "label": "L2 free cloud coder" },
+        { "provider": "cerebras",    "model": "${OMNI_MODEL_cerebras}",     "label": "L2 free cloud coder" },
+        { "provider": "deepseek",    "model": "${OMNI_MODEL_deepseek}",     "label": "L2 free cloud coder" },
+        { "provider": "ollama-local", "model": "${OMNI_MODEL_ollama-local}", "label": "L3 offline floor (genuinely local, corrected from g4f-ollama)" }
+      ]
+    },
+    "paarth-cheap": {
+      "name": "paarth-cheap",
+      "description": "PAARTH budget-brake ladder: free cloud coders + local Ollama only, no subscription/API-key spend",
+      "strategy": "priority",
+      "config": {
+        "compressionMode": "off"
+      },
+      "models": [
+        { "provider": "qoder",        "model": "${OMNI_MODEL_qoder}",        "label": "L2 free cloud coder" },
+        { "provider": "zai",         "model": "${OMNI_MODEL_zai}",          "label": "L2 free cloud coder" },
+        { "provider": "zai-web",     "model": "${OMNI_MODEL_zai-web}",      "label": "L2 free cloud coder" },
+        { "provider": "cerebras",    "model": "${OMNI_MODEL_cerebras}",     "label": "L2 free cloud coder" },
+        { "provider": "deepseek",    "model": "${OMNI_MODEL_deepseek}",     "label": "L2 free cloud coder" },
+        { "provider": "ollama-local", "model": "${OMNI_MODEL_ollama-local}", "label": "L3 offline floor" }
+      ]
+    }
+  },
+  "alias_mapping": {
+    "pattern": "paarth-active",
+    "priority": 1000,
+    "enabled": true
+  },
+  "dropped_from_spec": {
+    "opencode-zen": "does not exist in the installed provider registry (conflict #6, 2026-07-30 recon)"
+  },
+  "corrected_from_spec": {
+    "ollama": "spec called it 'g4f-ollama'; verified 2026-08-01 that g4f-ollama is a rate-limited (5 req/min) hosted gateway, not local Ollama. Corrected to 'ollama-local' (src/shared/constants/providers/local.ts), which requires a live connection to http://localhost:11434/v1."
+  }
+}

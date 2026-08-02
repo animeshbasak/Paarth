@@ -4,6 +4,8 @@
 
 # PAARTH
 
+**Proactive Agentic AI for Routing, Telemetry & Heuristics**
+
 **Your AI coding assistant, with a memory, a seatbelt, and a budget.**
 
 A free, open-source layer that installs *under* the AI tool you already use — Claude Code, Cursor, Copilot, and six others — and fixes what they all get wrong: forgetting your project between chats, running dangerous commands, and burning your token budget.
@@ -36,10 +38,10 @@ Five jobs, all automatic after one install:
 
 | | | |
 |---|---|---|
-| 🧭 | **Picks the right playbook** | Type `/paarth fix the dark mode bug` and your AI follows a proven debugging checklist instead of improvising. **56 skills**, chosen by a router that learns which ones work. |
+| 🧭 | **Picks the right playbook** | Type `/paarth fix the dark mode bug` and your AI follows a proven debugging checklist instead of improvising. **57 skills**, chosen by a router that learns which ones work. |
 | 🧠 | **Remembers** | Decisions and corrections survive between sessions *and between tools*. Ask "how do we round billing amounts?" next month, get the answer your team agreed on. |
 | 🛑 | **Stops disasters** | A safety gate blocks `rm -rf`, force-pushes, database drops, and `.env` edits *before* they execute. |
-| 💰 | **Watches your bill** | Real daily spend, alerts at your budget, automatic fallback to a free local model when you hit the 4 PM rate limit. |
+| 💰 | **Watches your bill** | Real daily spend, tiered budget alerts, and automatic fallback to a free local model when you hit the 4 PM rate limit. |
 | 🔌 | **One setup, nine tools** | Write your rules once; PAARTH compiles them natively for Claude Code, Cursor, Copilot, Gemini, Windsurf, Codex, Continue, Aider, and Antigravity. |
 
 No server. No account. No telemetry. Every capability is a readable file on your machine — nothing is magic.
@@ -116,7 +118,7 @@ flowchart TD
 
 The pieces, one line each:
 
-- **Skills** — 56 playbooks; the source of truth. `paarth-compile` ships them to every platform natively.
+- **Skills** — 57 playbooks; the source of truth. `paarth-compile` ships them to every platform natively.
 - **Router** — reads intent, scores complexity, emits a chain as JSON. Chains that keep working get promoted into fast paths.
 - **Hooks** — 9 lifecycle hooks on Claude Code; every other platform self-polices via the `paarth-safety` skill.
 - **Agents** — **6 agents** (architect, coder, reviewer, security-architect, tester, brain) dispatched when a task is complex enough.
@@ -196,7 +198,7 @@ Every PR runs the shell suite plus the memory tests on `ubuntu-latest` and `maco
 
 <details>
 <summary><b>What's the catch?</b></summary>
-<br>56 skills is a lot, and the learning curve is real. Start with <code>paarth-cost today</code> and the safety gate. Add <code>paarth-diff-risk</code> before a scary push. Add <code>sparc</code> when you build a real feature.
+<br>57 skills is a lot, and the learning curve is real. Start with <code>paarth-cost today</code> and the safety gate. Add <code>paarth-diff-risk</code> before a scary push. Add <code>sparc</code> when you build a real feature.
 </details>
 
 <details>

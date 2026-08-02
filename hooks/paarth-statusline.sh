@@ -8,8 +8,22 @@ STATS="$HOME/.claude/paarth-stats.json"
 # Read JSON payload from stdin (Claude Code passes hook context here)
 PAYLOAD=$(cat)
 
+OMNI_BADGE=""
+if [[ -f "$HOME/.paarth/omni/enabled" ]] && command -v paarth-omni >/dev/null 2>&1; then
+  OMNI_BADGE="$(paarth-omni statusline 2>/dev/null || true)"
+fi
+
+emit_status() {
+  local base="$1"
+  if [[ -n "$OMNI_BADGE" ]]; then
+    echo "${base} · ${OMNI_BADGE}"
+  else
+    echo "$base"
+  fi
+}
+
 # Dependency check
-command -v jq >/dev/null 2>&1 || { echo "[SA: install jq]"; exit 0; }
+command -v jq >/dev/null 2>&1 || { emit_status "[SA: install jq]"; exit 0; }
 
 # Context-rot gauge (Thariq's 300k threshold)
 CTX_TOKENS=$(echo "$PAYLOAD" | jq -r '.transcript_tokens // empty' 2>/dev/null || echo "")
@@ -23,23 +37,23 @@ if [[ -n "$CTX_TOKENS" && "$CTX_TOKENS" =~ ^[0-9]+$ ]]; then
 fi
 
 # Stats file must exist
-[[ -f "$STATS" ]] || { echo "[SA: not calibrated]"; exit 0; }
+[[ -f "$STATS" ]] || { emit_status "[SA: not calibrated]"; exit 0; }
 
 PROJECT="$PWD"
 PROJECT_DATA=$(jq --arg p "$PROJECT" '.projects[$p] // empty' "$STATS" 2>/dev/null)
 
 # Project not tracked yet
-[[ -z "$PROJECT_DATA" ]] && { echo "[SA: run graphify update]"; exit 0; }
+[[ -z "$PROJECT_DATA" ]] && { emit_status "[SA: run graphify update]"; exit 0; }
 
 RATIO=$(echo "$PROJECT_DATA" | jq -r '.compression_ratio // 0')
 TOTAL=$(echo "$PROJECT_DATA" | jq -r '.lifetime.total_saved // 0')
 MEM_SAVED=$(echo "$PROJECT_DATA" | jq -r '.lifetime.mempalace_tokens_saved // 0')
 
 # Not calibrated
-[[ "${RATIO%.*}" == "0" ]] && { echo "[SA: run graphify update]"; exit 0; }
+[[ "${RATIO%.*}" == "0" ]] && { emit_status "[SA: run graphify update]"; exit 0; }
 
 # Calibrated but no usage yet
-[[ "${TOTAL}" -eq 0 ]] && { echo "[SA: ready | ${RATIO}x]"; exit 0; }
+[[ "${TOTAL}" -eq 0 ]] && { emit_status "[SA: ready | ${RATIO}x]"; exit 0; }
 
 # Format total: M / k / raw
 if   [[ "$TOTAL" -ge 1000000 ]]; then
@@ -54,4 +68,4 @@ fi
 PREFIX=""
 [[ "$MEM_SAVED" -gt 0 ]] && PREFIX="~"
 
-echo "[SA: ${PREFIX}${DISPLAY} saved | ${RATIO}x]${CTX_BADGE}"
+emit_status "[SA: ${PREFIX}${DISPLAY} saved | ${RATIO}x]${CTX_BADGE}"

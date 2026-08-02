@@ -1,0 +1,463 @@
+#!/usr/bin/env bash
+# paarth-omni — OmniRoute gateway lifecycle for PAARTH's omni backend mode
+#
+# Subcommands:
+#   status                Show gateway/readiness, alias resolution, route state,
+#                          live session count, supervisor state
+#   up                     Provision (idempotent) + start-or-join supervisor +
+#                          ensure-ready; clears the shutdown marker on success
+#   down [--force]         Stop supervisor+gateway. Refuses with N verified-live
+#                          sessions unless --force (I12: clears RUNTIME state only)
+#   doctor                 Full diagnostic checklist; exit code = failure count
+#   combo cheap|dev        Live-repoint the paarth-active alias (I20, G2 passed)
+#   spend                  Today's spend (honestly "unavailable" — G8/I15)
+#   statusline              <150ms, 10s-cached one-line summary for Claude Code
+#   help                   Show this help text
+#
+# State: ~/.paarth/omni/ (config.json, compat.json, events.jsonl,
+# route-state.json, sessions/, supervisor.lock/, config.lock, gateway.pid,
+# shutdown.marker) — see adapters/omniroute/lib.sh and
+# architecture/LLD-omniroute.md for the full state-file contract.
+#
+# All heavy lifting (provisioning, readiness checks, supervisor lifecycle)
+# delegates to adapters/omniroute/{apply-combos.sh,ensure-ready.sh,supervisor.sh}
+# via adapters/omniroute/lib.sh — this script is the CLI surface, not a second
+# implementation of I4/I5/I7.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+resolve_adapter_dir() {
+  local candidate
+  for candidate in \
+    "${PAARTH_OMNI_ADAPTER_DIR:-}" \
+    "$SCRIPT_DIR/../adapters/omniroute" \
+    "$SCRIPT_DIR/../share/paarth/adapters/omniroute" \
+    "${XDG_DATA_HOME:-$HOME/.local/share}/paarth/adapters/omniroute"; do
+    [[ -n "$candidate" && -f "$candidate/lib.sh" ]] && { cd "$candidate" && pwd; return 0; }
+  done
+  return 1
+}
+ADAPTER_DIR="$(resolve_adapter_dir)" || {
+  echo "paarth-omni: packaged OmniRoute adapter not found; reinstall PAARTH" >&2
+  exit 1
+}
+# shellcheck source=../adapters/omniroute/lib.sh
+source "$ADAPTER_DIR/lib.sh"
+omni_require_jq
+
+print_help() {
+  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+require_config() {
+  [[ -f "$OMNI_CONFIG" ]] || { omni_err "no config — run adapters/omniroute/install.sh first"; exit 1; }
+}
+
+mask_config_for_output() {
+  # amendment 4b: INITIAL_PASSWORD and both API keys never appear raw in any
+  # status/doctor output, same treatment as the gateway token already gets.
+  jq '.security_overrides.INITIAL_PASSWORD = "********"
+      | .client_api_key = (if .client_api_key then "********" else null end)
+      | .management_api_key = (if .management_api_key then "********" else null end)' "$OMNI_CONFIG"
+}
+
+protect_runtime_logs() {
+  local supervisor_log="$OMNI_HOME/supervisor.log" gateway_log="$OMNI_HOME/gateway.log"
+  touch "$supervisor_log" "$gateway_log"
+  python3 - "$OMNI_CONFIG" "$supervisor_log" "$gateway_log" <<'PY'
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+config_path = Path(sys.argv[1])
+with config_path.open(encoding="utf-8") as f:
+    config = json.load(f)
+secrets = [
+    config.get("security_overrides", {}).get("INITIAL_PASSWORD", ""),
+    config.get("client_api_key", ""),
+    config.get("management_api_key", ""),
+]
+secrets = [value for value in secrets if isinstance(value, str) and value]
+
+for raw_path in sys.argv[2:]:
+    path = Path(raw_path)
+    text = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
+    for secret in secrets:
+        text = text.replace(secret, "********")
+    text = re.sub(r"(Authorization:\s*Bearer\s+)\S+", r"\1********", text, flags=re.I)
+    tmp = path.with_name(f"{path.name}.tmp.{os.getpid()}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    os.chmod(path, 0o600)
+PY
+}
+
+# ── status ───────────────────────────────────────────────────────────────────
+cmd_status() {
+  require_config
+  local port host dev_id cheap_id desired mapping_id
+  port="$(jq -r '.port' "$OMNI_CONFIG")"
+  host="$(jq -r '.security_overrides.HOST' "$OMNI_CONFIG")"
+  dev_id="$(jq -r '.dev_combo_id // "not provisioned"' "$OMNI_CONFIG")"
+  cheap_id="$(jq -r '.cheap_combo_id // "not provisioned"' "$OMNI_CONFIG")"
+  mapping_id="$(jq -r '.alias_mapping_id // "not provisioned"' "$OMNI_CONFIG")"
+  desired="$(jq -r '.desired_route // "dev"' "$OMNI_ROUTE_STATE" 2>/dev/null || echo "dev")"
+
+  echo "mode:            omni"
+  if [[ -f "$OMNI_SHUTDOWN_MARKER" ]]; then
+    echo "gateway:         FORCE-STOPPED (shutdown marker present — run: paarth-omni up)"
+  elif omni_gateway_reachable "http://${host}:${port}" 3; then
+    echo "gateway:         UP (${host}:${port})"
+  else
+    echo "gateway:         DOWN (${host}:${port})"
+  fi
+
+  echo "selection:       alias paarth-active -> desired_route=${desired} (G2 passed — live repoint, no relaunch needed)"
+  echo "mapping_id:      $mapping_id"
+  echo "dev_combo_id:    $dev_id"
+  echo "cheap_combo_id:  $cheap_id"
+
+  omni_gc_sessions 2>/dev/null || true
+  echo "live_sessions:   $(omni_live_session_count)"
+
+  if [[ -d "$OMNI_SUPERVISOR_LOCK" ]]; then
+    local pid start boot
+    pid="$(cat "$OMNI_SUPERVISOR_LOCK/pid" 2>/dev/null || echo "")"
+    if [[ -n "$pid" ]]; then
+      start="$(cat "$OMNI_SUPERVISOR_LOCK/start" 2>/dev/null || echo "")"
+      boot="$(cat "$OMNI_SUPERVISOR_LOCK/boot" 2>/dev/null || echo "")"
+      if omni_is_stale "$pid" "$start" "$boot"; then
+        echo "supervisor:      STALE LEASE (pid=$pid recorded but not live — next 'up' will reclaim it)"
+      else
+        echo "supervisor:      running (pid=$pid)"
+      fi
+    else
+      echo "supervisor:      lease directory exists but identity not yet written (mid-acquire)"
+    fi
+  else
+    echo "supervisor:      not running"
+  fi
+
+  local restart_log="$OMNI_HOME/restart_log.jsonl"
+  if [[ -f "$restart_log" && -s "$restart_log" ]]; then
+    local now cutoff in_window
+    now="$(date -u +%s)"; cutoff=$((now - 3600))
+    in_window="$(jq -c --argjson c "$cutoff" 'select(.ts >= $c)' "$restart_log" 2>/dev/null | wc -l | tr -d ' ' || echo 0)"
+    local cap; cap="$(jq -r '.supervisor.max_restarts_per_hour // 4' "$OMNI_CONFIG" || echo 4)"
+    if (( in_window >= cap )); then
+      local next; next="$(jq -s 'map(.ts) | min' "$restart_log" 2>/dev/null | awk '{print $1+3600}' || echo null)"
+      echo "restart_cap:     REACHED (${in_window}/${cap} in last hour) — next_retry_at=$next"
+    else
+      echo "restart_cap:     ${in_window}/${cap} in last hour"
+    fi
+  fi
+
+  echo "spend_today:     unavailable (G8 — OmniRoute's usage API has no timezone-scoped per-day-per-combo query; see HLD §2 G8, I15)"
+  echo "last_served:     unavailable (not implemented this slice)"
+}
+
+# ── up ───────────────────────────────────────────────────────────────────────
+cmd_up() {
+  require_config
+  protect_runtime_logs
+  if ! omni_write_startup_intent; then
+    omni_err "could not record the process-bound startup intent"
+    exit 1
+  fi
+  cleanup_startup_intent() { rm -f "$OMNI_STARTUP_MARKER"; }
+  trap cleanup_startup_intent EXIT
+
+  omni_info "starting supervisor (join if already running)"
+  nohup "$ADAPTER_DIR/supervisor.sh" >>"$OMNI_HOME/supervisor.log" 2>&1 &
+  disown || true
+  # Give the lease a moment to be acquired/observed before checking.
+  local tries=0
+  while [[ ! -d "$OMNI_SUPERVISOR_LOCK" && $tries -lt 20 ]]; do sleep 0.25; tries=$((tries+1)); done
+
+  local host port base_url
+  host="$(jq -r '.security_overrides.HOST // .gateway_host // "127.0.0.1"' "$OMNI_CONFIG")"
+  port="$(jq -r '.port' "$OMNI_CONFIG")"
+  base_url="http://${host}:${port}"
+  omni_info "waiting up to 60s for the gateway to become reachable"
+  tries=0
+  while ! omni_gateway_reachable "$base_url" 0.5 && [[ $tries -lt 120 ]]; do
+    sleep 0.5
+    tries=$((tries + 1))
+  done
+  if ! omni_gateway_reachable "$base_url" 1; then
+    omni_err "gateway did not become reachable within 60s — provisioning was not attempted"
+    exit 1
+  fi
+  omni_ok "gateway reachable; beginning authenticated provisioning"
+
+  omni_info "provisioning combos + alias mapping (idempotent)"
+  if ! "$ADAPTER_DIR/apply-combos.sh"; then
+    omni_err "provisioning failed — see errors above"
+    exit 1
+  fi
+
+  omni_info "checking readiness"
+  if "$ADAPTER_DIR/ensure-ready.sh"; then
+    if [[ -f "$OMNI_SHUTDOWN_MARKER" ]]; then
+      rm -f "$OMNI_SHUTDOWN_MARKER"
+      omni_ok "shutdown marker cleared (I12 — only 'up' clears it, and only after ensure-ready succeeds)"
+    fi
+    cleanup_startup_intent
+    trap - EXIT
+    omni_ok "omni gateway READY"
+    exit 0
+  else
+    omni_err "gateway provisioned but not ready — see ensure-ready output above"
+    exit 1
+  fi
+}
+
+# ── down ─────────────────────────────────────────────────────────────────────
+cmd_down() {
+  require_config
+  local force=0
+  [[ "${1:-}" == "--force" ]] && force=1
+
+  omni_gc_sessions 2>/dev/null || true
+  local live; live="$(omni_live_session_count)"
+  if [[ "$live" -gt 0 && "$force" -eq 0 ]]; then
+    omni_err "refusing to stop: $live verified-live omni session(s). Use --force to override."
+    exit 1
+  fi
+
+  omni_info "writing shutdown marker (I12 — supervisor honors this before any restart attempt)"
+  date -u +%Y-%m-%dT%H:%M:%SZ > "$OMNI_SHUTDOWN_MARKER"
+  rm -f "$OMNI_STARTUP_MARKER"
+
+  if [[ -d "$OMNI_SUPERVISOR_LOCK" ]]; then
+    local pid; pid="$(cat "$OMNI_SUPERVISOR_LOCK/pid" 2>/dev/null || echo "")"
+    if [[ -n "$pid" ]] && omni_pid_alive "$pid"; then
+      omni_info "stopping supervisor (pid=$pid)"
+      kill "$pid" 2>/dev/null || true
+      local tries=0
+      while omni_pid_alive "$pid" && [[ $tries -lt 20 ]]; do sleep 0.25; tries=$((tries+1)); done
+    fi
+    rm -rf "$OMNI_SUPERVISOR_LOCK"
+  fi
+
+  if [[ -f "$OMNI_GATEWAY_PID" ]]; then
+    local gpid; gpid="$(cat "$OMNI_GATEWAY_PID" 2>/dev/null || echo "")"
+    if [[ -n "$gpid" ]] && omni_pid_alive "$gpid"; then
+      omni_info "stopping gateway (pid=$gpid)"
+      kill "$gpid" 2>/dev/null || true
+    fi
+    rm -f "$OMNI_GATEWAY_PID"
+  fi
+
+  # I12: clear RUNTIME state only — gateway.pid/supervisor lease/stale session
+  # files/transient caches. config.json, compat.json, route-state.json,
+  # events.jsonl (+ rotated events) are explicitly NOT touched.
+  omni_gc_sessions 2>/dev/null || true
+  rm -f "$OMNI_HOME"/empty_registry_since
+
+  omni_log_event "$(jq -n --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson forced "$([[ $force -eq 1 ]] && echo true || echo false)" \
+    '{type: "down", ts: $ts, forced: $forced}')"
+  omni_ok "omni gateway stopped. Durable state (config/compat/route-state/events) preserved. Run 'paarth-omni up' to resume."
+}
+
+# ── doctor ───────────────────────────────────────────────────────────────────
+cmd_doctor() {
+  require_config
+  local failures=0
+  check() { # check <label> <bash-condition-as-string-already-evaluated-bool>
+    local label="$1" ok="$2"
+    if [[ "$ok" == "0" ]]; then
+      omni_ok "$label"
+    else
+      omni_err "$label"
+      failures=$((failures + 1))
+    fi
+  }
+
+  # G7 security overrides — static self-check against our own recorded intent.
+  local host apikey pw cloud cache
+  host="$(jq -r '.security_overrides.HOST' "$OMNI_CONFIG")"
+  check "HOST is loopback (127.0.0.1)" "$([[ "$host" == "127.0.0.1" ]] && echo 0 || echo 1)"
+  apikey="$(jq -r '.security_overrides.REQUIRE_API_KEY' "$OMNI_CONFIG")"
+  check "REQUIRE_API_KEY forced true" "$([[ "$apikey" == "true" ]] && echo 0 || echo 1)"
+  pw="$(jq -r '.security_overrides.INITIAL_PASSWORD' "$OMNI_CONFIG")"
+  check "INITIAL_PASSWORD is not the CHANGEME default" "$([[ -n "$pw" && "$pw" != "CHANGEME" ]] && echo 0 || echo 1)"
+  cloud="$(jq -r '.security_overrides.CLOUD_URL' "$OMNI_CONFIG")"
+  check "CLOUD_URL unset (cloud sync inert)" "$([[ "$cloud" == "null" || -z "$cloud" ]] && echo 0 || echo 1)"
+  cache="$(jq -r '.security_overrides.semanticCacheEnabled' "$OMNI_CONFIG")"
+  check "semanticCacheEnabled forced false" "$([[ "$cache" == "false" ]] && echo 0 || echo 1)"
+
+  # amendment 4b: config.json file permissions
+  local perms
+  perms="$(stat -f '%OLp' "$OMNI_CONFIG" 2>/dev/null || stat -c '%a' "$OMNI_CONFIG" 2>/dev/null || echo "")"
+  check "config.json permissions are 600 (got: ${perms:-unknown})" "$([[ "$perms" == "600" ]] && echo 0 || echo 1)"
+
+  # I9 version drift
+  local installed pinned
+  installed="$(omni_cli --version 2>/dev/null | head -1 || true)"
+  pinned="$(jq -r '.omniroute_version' "$OMNI_COMPAT" 2>/dev/null || echo "")"
+  check "installed omniroute version ($installed) matches compat.json pin ($pinned)" "$([[ "$installed" == "$pinned" && -n "$installed" ]] && echo 0 || echo 1)"
+
+  # I5 singleton/lock-identity consistency
+  if [[ -d "$OMNI_SUPERVISOR_LOCK" ]]; then
+    local pid start boot
+    pid="$(cat "$OMNI_SUPERVISOR_LOCK/pid" 2>/dev/null || echo "")"
+    start="$(cat "$OMNI_SUPERVISOR_LOCK/start" 2>/dev/null || echo "")"
+    boot="$(cat "$OMNI_SUPERVISOR_LOCK/boot" 2>/dev/null || echo "")"
+    if [[ -n "$pid" ]]; then
+      check "supervisor lease identity is live (pid=$pid)" "$(omni_is_stale "$pid" "$start" "$boot" && echo 1 || echo 0)"
+    fi
+  fi
+
+  # Resolver-path alias check + combo/policy checks — delegate to ensure-ready.sh
+  # rather than reimplementing (T16 mapping-drift is exactly this check).
+  if omni_gateway_reachable "http://$(jq -r '.security_overrides.HOST' "$OMNI_CONFIG"):$(jq -r '.port' "$OMNI_CONFIG")" 3; then
+    if "$ADAPTER_DIR/ensure-ready.sh" >/tmp/paarth-omni-doctor-ready.$$ 2>&1; then
+      omni_ok "ensure-ready.sh (alias resolution, combo eligibility, compressionMode) passes"
+    else
+      omni_err "ensure-ready.sh reports NOT READY:"
+      sed 's/^/    /' /tmp/paarth-omni-doctor-ready.$$ >&2
+      failures=$((failures + 1))
+    fi
+    rm -f /tmp/paarth-omni-doctor-ready.$$
+  else
+    omni_warn "gateway not running — skipping live alias/combo/policy checks (run 'paarth-omni up' first)"
+  fi
+
+  # Ollama presence for the L3 offline floor
+  local ollama_model; ollama_model="$(jq -r '.ollama_model' "$OMNI_CONFIG")"
+  if command -v ollama >/dev/null 2>&1; then
+    check "configured ollama_model ($ollama_model) is pulled locally" \
+      "$(ollama list 2>/dev/null | grep -q "^${ollama_model}" && echo 0 || echo 1)"
+  else
+    omni_warn "ollama CLI not found — cannot verify $ollama_model is pulled (L3 offline floor unverifiable)"
+  fi
+
+  echo ""
+  if [[ "$failures" -eq 0 ]]; then
+    omni_ok "doctor: 0 failures"
+  else
+    omni_err "doctor: $failures failure(s)"
+  fi
+  exit "$failures"
+}
+
+# ── combo (live repoint, LLD §6) ────────────────────────────────────────────
+cmd_combo() {
+  require_config
+  local target="${1:-}"
+  [[ "$target" == "cheap" || "$target" == "dev" ]] || { omni_err "usage: paarth-omni combo cheap|dev"; exit 1; }
+
+  local mapping_id combo_id current_route
+  mapping_id="$(jq -r '.alias_mapping_id // empty' "$OMNI_CONFIG")"
+  combo_id="$(jq -r ".${target}_combo_id // empty" "$OMNI_CONFIG")"
+  current_route="$(jq -r '.desired_route // "dev"' "$OMNI_ROUTE_STATE" 2>/dev/null || echo "dev")"
+  [[ -n "$mapping_id" && -n "$combo_id" ]] || { omni_err "not provisioned yet — run 'paarth-omni up' first"; exit 1; }
+
+  local host port api_key
+  host="$(jq -r '.security_overrides.HOST' "$OMNI_CONFIG")"
+  port="$(jq -r '.port' "$OMNI_CONFIG")"
+  api_key="$(jq -r '.management_api_key // empty' "$OMNI_CONFIG")"
+  [[ -n "$api_key" ]] || { omni_err "management key missing — run 'paarth-omni up' to reprovision"; exit 1; }
+
+  omni_with_lock "$OMNI_CONFIG_LOCK" bash -c "
+    set -euo pipefail
+    curl -sf -m 5 -X PUT -H 'Authorization: Bearer ${api_key}' -H 'Content-Type: application/json' \
+      -d '{\"comboId\": \"${combo_id}\"}' \
+      'http://${host}:${port}/api/model-combo-mappings/${mapping_id}' >/dev/null
+  "
+
+  # BUG FIX (found by test/test-omniroute.sh, 2026-08-01): this used to verify
+  # via ensure-ready.sh, which derives its expected combo from route-state.json
+  # — but route-state.json wasn't written yet at this point, so it still held
+  # the OLD route. That's circular: a flip to a genuinely different route could
+  # never pass verification. Fix: verify directly against the NEW target
+  # ($combo_id, already known here) via the same resolver omni_resolve_alias
+  # uses, independent of route-state.json's current value.
+  resolve_result="$(omni_resolve_alias "http://${host}:${port}" "$api_key" "paarth-active")" || resolve_result=""
+  resolved_id="${resolve_result%% *}"
+  resolved_combo="${resolve_result#* }"
+  if [[ -z "$resolve_result" || "$resolved_id" != "$mapping_id" || "$resolved_combo" != "$combo_id" ]]; then
+    omni_err "read-back verification failed after repoint to $target: paarth-active resolves to" \
+             "mapping=${resolved_id:-<none>} combo=${resolved_combo:-<none>}, expected mapping=$mapping_id combo=$combo_id"
+    omni_log_event "$(jq -n --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg from "$current_route" --arg to "$target" \
+      '{type: "alias_flip_failed", ts: $ts, from: $from, to: $to}')"
+    exit 1
+  fi
+
+  omni_with_lock "$OMNI_CONFIG_LOCK" bash -c "
+    jq -n --arg r '$target' --arg ts '$(date -u +%Y-%m-%dT%H:%M:%SZ)' '{desired_route: \$r, reason: \"manual\", changed_at: \$ts}' > '$OMNI_ROUTE_STATE'
+  "
+  omni_log_event "$(jq -n --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg from "$current_route" --arg to "$target" \
+    '{type: "alias_flip", ts: $ts, from: $from, to: $to}')"
+
+  # Final full sanity pass now that route-state.json is consistent with the
+  # alias we already verified directly — this can still catch OTHER issues
+  # (combo eligibility, policy) but is no longer the thing gating the flip
+  # itself, so a failure here is reported without undoing the (already
+  # correct) alias flip.
+  if ! "$ADAPTER_DIR/ensure-ready.sh" >/tmp/paarth-omni-combo-postcheck.$$ 2>&1; then
+    omni_warn "alias flip to $target succeeded, but a full ensure-ready pass now reports other issues:"
+    sed 's/^/    /' /tmp/paarth-omni-combo-postcheck.$$ >&2
+  fi
+  rm -f /tmp/paarth-omni-combo-postcheck.$$
+
+  omni_ok "paarth-active now resolves to $target (live, no relaunch needed — G2 passed)"
+}
+
+# ── spend / statusline ──────────────────────────────────────────────────────
+cmd_spend() {
+  require_config
+  echo "spend_today: unavailable"
+  echo "reason: OmniRoute's usage API has no timezone-scoped, per-day-per-combo query (HLD §2 G8)."
+  echo "        Reporting a number here would be a fabricated estimate presented as measured (I15 forbids this)."
+}
+
+cmd_statusline() {
+  require_config
+  local cache="$OMNI_HOME/statusline.cache"
+  if [[ -f "$cache" ]]; then
+    local age; age=$(( $(date -u +%s) - $(stat -f '%m' "$cache" 2>/dev/null || stat -c '%Y' "$cache" 2>/dev/null || echo 0) ))
+    if (( age < 10 )); then
+      cat "$cache"
+      return 0
+    fi
+  fi
+
+  local host port desired live gw
+  host="$(jq -r '.security_overrides.HOST' "$OMNI_CONFIG")"
+  port="$(jq -r '.port' "$OMNI_CONFIG")"
+  desired="$(jq -r '.desired_route // "dev"' "$OMNI_ROUTE_STATE" 2>/dev/null || echo "dev")"
+  live="$(omni_live_session_count 2>/dev/null || echo "?")"
+  if omni_gateway_reachable "http://${host}:${port}" 0.1; then gw="up"; else gw="down"; fi
+
+  # G5 failed (HLD §2): no per-session correlation is possible — this is
+  # always a global summary, never fabricated as session-specific (I15).
+  local line="⚡omni(last global) · ${gw} · route:${desired} · sessions:${live}"
+  printf '%s\n' "$line" > "${cache}.$$"
+  mv "${cache}.$$" "$cache"
+  echo "$line"
+}
+
+# ── dispatch ─────────────────────────────────────────────────────────────────
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  status)      cmd_status "$@" ;;
+  up)          cmd_up "$@" ;;
+  down)        cmd_down "$@" ;;
+  doctor)      cmd_doctor "$@" ;;
+  combo)       cmd_combo "$@" ;;
+  spend)       cmd_spend "$@" ;;
+  statusline)  cmd_statusline "$@" ;;
+  help|-h|--help) print_help ;;
+  *)
+    echo "unknown subcommand: $cmd" >&2
+    print_help
+    exit 1
+    ;;
+esac

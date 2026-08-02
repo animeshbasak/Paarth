@@ -32,6 +32,7 @@ Then determine your **model tier** from your own system prompt's model id (you a
 | `sonnet` | B |
 | `haiku` | C |
 | `backend=local` (any local model) | local |
+| `backend=omni` (OmniRoute gateway) | B |
 | unknown / can't tell | treat as B |
 
 Apply the **Model-tier rules** section below for every tier except S. If `backend=local`, also run in **lite mode**: skip step 2 context load, shorter announce format. Weaker models handle structured checklists better than free-form reasoning — the tier rules exist to convert judgment into checklists.
@@ -65,7 +66,7 @@ Output is JSON `{chain: [...], hint: [...|null]}`. **If classifier missing or ch
 ```
 PAARTH routing plan for: "<task>"
 Optimized: <optimized task — only when the optimizer changed it>
-Backend: <anthropic|local:model-name> (tier <S|A|B|C|local>)
+Backend: <anthropic|local:model-name|omni> (tier <S|A|B|C|local>)
 Chain: skill1 → skill2 → skill3
 Rationale: <one line why each skill was selected>
 Estimated effort: <rough>
@@ -101,7 +102,7 @@ mkdir -p ~/.paarth/brain
 # then append the route record
 ```
 ```json
-{"ts": "<iso>", "task_hash": "<sha256-12>", "task": "<first 120 chars>", "chain": [...], "outcome": "done|halt|fail", "user_override": "yes|no", "backend": "<anthropic|local>", "optimized": true|false}
+{"ts": "<iso>", "task_hash": "<sha256-12>", "task": "<first 120 chars>", "chain": [...], "outcome": "done|halt|fail", "user_override": "yes|no", "backend": "<anthropic|local|omni>", "optimized": true|false}
 ```
 
 ## Skill namespaces
@@ -129,13 +130,13 @@ The gap between a top-tier model and a weaker one is mostly *discipline*, not kn
 
 **Per-tier dials:**
 
-| Dial | A (opus) | B (sonnet) | C (haiku) | local |
-|---|---|---|---|---|
-| Max chain length | 5 | 4 | 3 | 3 |
-| Prefer `agent-skills:*` checklists | no | on build/ship | yes | yes |
-| Self-critique passes before done | 1 | 1 | 2 | 2 |
-| mempalace pre-load | yes | yes | head -20 | skip |
-| Decompose task into ≤n-step slices | n=7 | n=5 | n=3 | n=3 |
+| Dial | A (opus) | B (sonnet) | C (haiku) | local | omni |
+|---|---|---|---|---|---|
+| Max chain length | 5 | 4 | 3 | 3 | 4 |
+| Prefer `agent-skills:*` checklists | no | on build/ship | yes | yes | on build/ship |
+| Self-critique passes before done | 1 | 1 | 2 | 2 | 1 |
+| mempalace pre-load | yes | yes | head -20 | skip | yes |
+| Decompose task into ≤n-step slices | n=7 | n=5 | n=3 | n=3 | n=5 |
 
 **C/local extras:**
 
@@ -155,7 +156,7 @@ If classifier is missing or returns an empty chain:
 - Plan Mode (Shift+Tab twice) — user's call.
 - Rewind (Esc Esc) — user's call.
 - Permission grants — `/permissions`.
-- Backend switch — user runs `/paarth-switch to <model>` or `back`.
+- Backend switch — user runs `/paarth-switch to <model|omni>` or `back`.
 
 ## Verification
 After each skill runs, require the skill's own output. For build/fix chains, the final `verification-before-completion` (or `agent-skills:test-driven-development` Verification block on local backend) must pass before declaring done. On any tier below S, done additionally means the `fable-parity` evidence block (VERDICT / FIXED / VERIFIED / NOT VERIFIED / FOUND ALONG THE WAY) is present in the final report.

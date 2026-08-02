@@ -13,19 +13,26 @@ for arg in "$@"; do
   esac
 done
 FILE="$HOME/.paarth/cost/calls.jsonl"
+OMNI_ENABLED=0
+[[ -f "$HOME/.paarth/omni/enabled" ]] && OMNI_ENABLED=1
 
 if [[ ! -f "$FILE" ]]; then
   if [[ "$JSON_MODE" -eq 1 ]]; then
-    echo '{"range":"'"$RANGE"'","total_usd":0,"by_model":{},"pct_of_plan":0,"time_to_5h_reset_minutes":300,"recent_429_count_60s":0}'
+    if [[ "$OMNI_ENABLED" -eq 1 ]]; then
+      echo '{"range":"'"$RANGE"'","total_usd":0,"by_model":{},"pct_of_plan":0,"time_to_5h_reset_minutes":300,"recent_429_count_60s":0,"gateway_spend":"unavailable"}'
+    else
+      echo '{"range":"'"$RANGE"'","total_usd":0,"by_model":{},"pct_of_plan":0,"time_to_5h_reset_minutes":300,"recent_429_count_60s":0}'
+    fi
   else
     echo "no cost data yet (file not found: $FILE)"
+    [[ "$OMNI_ENABLED" -eq 1 ]] && echo "gateway_spend: unavailable (OmniRoute has no timezone-scoped per-day-per-combo usage query)"
   fi
   exit 0
 fi
 
-python3 - "$FILE" "$RANGE" "$JSON_MODE" "$HOME" <<'PY'
+python3 - "$FILE" "$RANGE" "$JSON_MODE" "$HOME" "$OMNI_ENABLED" <<'PY'
 import json, sys, datetime, collections, os
-path, rng, json_mode, home = sys.argv[1], sys.argv[2], sys.argv[3] == "1", sys.argv[4]
+path, rng, json_mode, home, omni_enabled = sys.argv[1], sys.argv[2], sys.argv[3] == "1", sys.argv[4], sys.argv[5] == "1"
 now = datetime.datetime.now(datetime.timezone.utc)
 cutoff = {
   'today': now.replace(hour=0, minute=0, second=0, microsecond=0),
@@ -143,11 +150,15 @@ if json_mode:
         "plan_limit_usd": plan_limit,
         "pricing_version": "2026-Q2",
     }
+    if omni_enabled:
+        out["gateway_spend"] = "unavailable"
     print(json.dumps(out))
     sys.exit(0)
 
 if sum(agg_tokens.values()) == 0:
     print(f"no records in range: {rng}")
+    if omni_enabled:
+        print("gateway_spend: unavailable (OmniRoute has no timezone-scoped per-day-per-combo usage query)")
     sys.exit(0)
 
 print(f"{'model':8} {'tokens':>12}  {'$':>8}")
@@ -169,4 +180,6 @@ if opus > 500_000 and haiku < 100_000 and local < 100_000:
 elif opus == 0 and haiku > 1_000_000:
     print()
     print("Coach: all-Haiku — try Sonnet for non-trivial reasoning.")
+if omni_enabled:
+    print("gateway_spend: unavailable (OmniRoute has no timezone-scoped per-day-per-combo usage query)")
 PY

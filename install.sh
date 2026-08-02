@@ -497,6 +497,14 @@ echo ""
 info "Installing PAARTH CLIs..."
 
 mkdir -p "$HOME/.local/bin"
+PAARTH_SHARE="$HOME/.local/share/paarth"
+mkdir -p "$PAARTH_SHARE/adapters"
+if [[ -d "$SCRIPT_DIR/adapters/omniroute" ]]; then
+  rm -rf "$PAARTH_SHARE/adapters/omniroute"
+  cp -R "$SCRIPT_DIR/adapters/omniroute" "$PAARTH_SHARE/adapters/omniroute"
+  chmod +x "$PAARTH_SHARE/adapters/omniroute"/*.sh
+  ok "OmniRoute runtime installed to ~/.local/share/paarth/adapters/omniroute/"
+fi
 BIN_COUNT=0
 for src in "$SCRIPT_DIR"/bin/paarth-*; do
   [[ -f "$src" ]] || continue

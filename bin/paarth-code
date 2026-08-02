@@ -1,0 +1,274 @@
+#!/usr/bin/env bash
+# paarth-code — the managed Claude Code launcher (I1 exact order, I3: the ONLY
+# supported launcher once omni mode is enabled)
+#
+# Not a subcommand CLI (there is nothing to dispatch) — this script always runs
+# the same fixed ladder and execs into `claude`, per architecture/LLD-omniroute.md §7:
+#
+#   1. Gateway ensure-ready (adapters/omniroute/ensure-ready.sh, I7). Each branch
+#      below is READINESS-gated, not just reachability-gated (I1) — a
+#      reachable-but-unusable branch is skipped, never launched into.
+#   2. Only once omni is selected (ensure-ready passed): register a session file
+#      at ~/.paarth/omni/sessions/<uuid>.json using adapters/omniroute/lib.sh's
+#      omni_proc_start_time/omni_boot_id (I5 — the ONE shared platform adapter;
+#      never reimplemented here).
+#   3. Start-or-join the supervisor by shelling out to `bin/paarth-omni up`
+#      (I4/I5/I6 — delegates, does not duplicate that logic).
+#   4. Final lightweight readiness recheck. On failure: remove the session
+#      registration just written, and fall through the rest of the ladder
+#      (local -> direct Anthropic -> hard failure) instead of launching omni.
+#   5. exec claude (replaces this process — required so PID/proc_start_time
+#      survive for I5) with:
+#        - ANTHROPIC_BASE_URL=http://<host>:<port>   (omni branch, from config.json)
+#        - ANTHROPIC_MODEL=paarth-active               (omni branch — always the
+#          stable alias, never a concrete combo name; I20's G2-passed branch)
+#        - ANTHROPIC_AUTH_TOKEN=<client_api_key>       (omni branch, LLD §3b)
+#        - PAARTH_SESSION_ID / PAARTH_BACKEND=omni|local|anthropic
+#          (ALWAYS set, every branch, I11 — not just omni)
+#        - ANTHROPIC_CUSTOM_HEADERS="X-Session-Id: <uuid>\nX-OmniRoute-Session-Id: <uuid>"
+#          (omni branch only; newline-delimited "Header: value" syntax, confirmed
+#          live against Claude Code docs, G6b — never JSON)
+#
+# I3: this is the ONLY supported launcher for omni mode. Running `claude` directly
+# bypasses the fallback ladder, I5 session-identity tracking, and paarth-active
+# alias routing entirely — it will not behave the same way.
+#
+# Fallback branches (local / direct Anthropic) do not have an equivalent
+# authenticated-readiness contract to omni's ensure-ready.sh in this slice —
+# they use the best available reachability + credential-presence signal instead
+# of a documented health endpoint. See this slice's evidence block for the
+# honest limitation this implies.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+resolve_adapter_dir() {
+  local candidate
+  for candidate in \
+    "${PAARTH_OMNI_ADAPTER_DIR:-}" \
+    "$SCRIPT_DIR/../adapters/omniroute" \
+    "$SCRIPT_DIR/../share/paarth/adapters/omniroute" \
+    "${XDG_DATA_HOME:-$HOME/.local/share}/paarth/adapters/omniroute"; do
+    [[ -n "$candidate" && -f "$candidate/lib.sh" ]] && { cd "$candidate" && pwd; return 0; }
+  done
+  return 1
+}
+ADAPTER_DIR="$(resolve_adapter_dir)" || {
+  echo "paarth-code: packaged OmniRoute adapter not found; reinstall PAARTH" >&2
+  exit 1
+}
+OMNI_CLI="${PAARTH_OMNI_BIN:-$SCRIPT_DIR/paarth-omni}"
+[[ -x "$OMNI_CLI" ]] || OMNI_CLI="$(command -v paarth-omni 2>/dev/null || true)"
+[[ -n "$OMNI_CLI" && -x "$OMNI_CLI" ]] || {
+  echo "paarth-code: paarth-omni executable not found; reinstall PAARTH" >&2
+  exit 1
+}
+STATE_DIR="$HOME/.paarth"
+ENV_FILE="$STATE_DIR/free-llm.env"
+
+# shellcheck source=../adapters/omniroute/lib.sh
+source "$ADAPTER_DIR/lib.sh"
+
+# ── helpers ──────────────────────────────────────────────────────────────────
+gen_uuid() {
+  if command -v uuidgen >/dev/null 2>&1; then
+    uuidgen | tr 'A-Z' 'a-z'
+  else
+    python3 -c 'import uuid; print(uuid.uuid4())'
+  fi
+}
+
+hostname_of() {
+  hostname 2>/dev/null || uname -n 2>/dev/null || echo "unknown-host"
+}
+
+# A branch that fails after partially exporting vars (e.g. try_local sources
+# free-llm.env to read ANTHROPIC_BASE_URL before it can even check
+# reachability) must never leak those into the NEXT branch's exec — call this
+# at the top of every try_* before it sets anything of its own.
+clear_backend_env() {
+  unset ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_CUSTOM_HEADERS \
+    ANTHROPIC_MODEL PAARTH_LOCAL_MODEL PAARTH_SESSION_ID PAARTH_BACKEND 2>/dev/null || true
+}
+
+# ── branch: omni ─────────────────────────────────────────────────────────────
+try_omni() {
+  omni_info "attempting omni backend"
+  clear_backend_env
+
+  if [[ ! -f "$OMNI_CONFIG" ]]; then
+    omni_warn "omni not installed (no $OMNI_CONFIG) — skipping omni branch"
+    return 1
+  fi
+  command -v jq >/dev/null 2>&1 || { omni_warn "jq not found — skipping omni branch"; return 1; }
+
+  local ready_log="/tmp/paarth-code-ensure.$$"
+  if ! "$ADAPTER_DIR/ensure-ready.sh" >"$ready_log" 2>&1; then
+    omni_warn "omni ensure-ready failed — falling back"
+    sed 's/^/    /' "$ready_log" >&2
+    rm -f "$ready_log"
+    return 1
+  fi
+  rm -f "$ready_log"
+
+  # ── step 2: register session (only now that omni has been selected, I11) ──
+  local session_id pid start boot host created session_file
+  session_id="$(gen_uuid)"
+  pid="$$"
+  start="$(omni_proc_start_time "$pid" 2>/dev/null || echo "")"
+  boot="$(omni_boot_id 2>/dev/null || echo "")"
+  host="$(hostname_of)"
+  created="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+  mkdir -p "$OMNI_SESSIONS_DIR" || { omni_warn "could not create $OMNI_SESSIONS_DIR — skipping omni branch"; return 1; }
+  session_file="$OMNI_SESSIONS_DIR/${session_id}.json"
+  if ! jq -n \
+      --arg session_id "$session_id" \
+      --argjson pid "$pid" \
+      --arg start "$start" \
+      --arg boot "$boot" \
+      --arg created "$created" \
+      --arg host "$host" \
+      '{session_id: $session_id, pid: $pid, proc_start_time: $start, boot_id: $boot,
+        created_at: $created, hostname: $host, backend: "omni",
+        model_selection: "paarth-active"}' \
+      > "$session_file" 2>/dev/null; then
+    omni_warn "failed to write session file — skipping omni branch"
+    rm -f "$session_file"
+    return 1
+  fi
+  chmod 600 "$session_file" 2>/dev/null || true
+  omni_ok "registered omni session $session_id"
+
+  # ── step 3: start-or-join supervisor (delegate, don't duplicate I4/I5/I6) ──
+  local up_log="/tmp/paarth-code-up.$$"
+  if ! "$OMNI_CLI" up >"$up_log" 2>&1; then
+    omni_warn "'paarth-omni up' failed — falling back"
+    sed 's/^/    /' "$up_log" >&2
+    rm -f "$up_log" "$session_file"
+    return 1
+  fi
+  rm -f "$up_log"
+
+  # ── step 4: final lightweight readiness recheck ────────────────────────────
+  local recheck_log="/tmp/paarth-code-recheck.$$"
+  if ! "$ADAPTER_DIR/ensure-ready.sh" >"$recheck_log" 2>&1; then
+    omni_warn "final readiness recheck failed — removing session registration, falling back"
+    sed 's/^/    /' "$recheck_log" >&2
+    rm -f "$recheck_log" "$session_file"
+    return 1
+  fi
+  rm -f "$recheck_log"
+
+  # ── step 5: exec claude ─────────────────────────────────────────────────────
+  local port host_addr api_key
+  port="$(omni_config_get '.port' 2>/dev/null || echo "")"
+  [[ -n "$port" && "$port" != "null" ]] || port="20128"
+  host_addr="$(omni_config_get '.security_overrides.HOST' 2>/dev/null || echo "")"
+  [[ -n "$host_addr" && "$host_addr" != "null" ]] || host_addr="127.0.0.1"
+  api_key="$(omni_config_get '.client_api_key' 2>/dev/null || echo "")"
+
+  export ANTHROPIC_BASE_URL="http://${host_addr}:${port}"
+  export ANTHROPIC_MODEL="paarth-active"
+  export PAARTH_SESSION_ID="$session_id"
+  export PAARTH_BACKEND="omni"
+  # A real newline byte between the two header lines is required (G6b,
+  # confirmed live against Claude Code docs) — a plain double-quoted "\n" in
+  # bash is the two literal characters backslash+n, NOT a newline, so this
+  # must go through printf's escape processing.
+  ANTHROPIC_CUSTOM_HEADERS="$(printf 'X-Session-Id: %s\nX-OmniRoute-Session-Id: %s' "$session_id" "$session_id")"
+  export ANTHROPIC_CUSTOM_HEADERS
+  if [[ -n "$api_key" && "$api_key" != "null" ]]; then
+    export ANTHROPIC_AUTH_TOKEN="$api_key"
+  fi
+
+  omni_ok "launching claude via omni backend (session=$session_id)"
+  exec claude "$@"
+}
+
+# ── branch: local (existing paarth-switch local-mode indicator) ─────────────
+try_local() {
+  omni_info "attempting local backend"
+  clear_backend_env
+
+  if [[ ! -f "$ENV_FILE" ]]; then
+    omni_warn "no local-mode env file ($ENV_FILE) — skipping local branch"
+    return 1
+  fi
+  # set -a so every var assigned while sourcing (ANTHROPIC_BASE_URL etc.) is
+  # exported, not just a local shell variable — required for it to reach the
+  # exec'd claude process below.
+  set -a
+  # shellcheck disable=SC1090
+  if ! source "$ENV_FILE"; then
+    set +a
+    omni_warn "could not source $ENV_FILE — skipping local branch"
+    return 1
+  fi
+  set +a
+  if [[ -z "${ANTHROPIC_BASE_URL:-}" ]]; then
+    omni_warn "local env file present but ANTHROPIC_BASE_URL not set — skipping local branch"
+    return 1
+  fi
+
+  # Readiness-gated, not just reachability-gated: any HTTP response (not a
+  # connection failure) from the configured proxy counts as usable — there is
+  # no documented authenticated health endpoint for the free-claude-code proxy
+  # to check more deeply than this in this slice (see header note).
+  if ! curl -sS -m 5 -o /dev/null "${ANTHROPIC_BASE_URL}" 2>/dev/null; then
+    omni_warn "local proxy at $ANTHROPIC_BASE_URL not reachable — skipping local branch"
+    return 1
+  fi
+
+  local session_id
+  session_id="$(gen_uuid)"
+  export PAARTH_SESSION_ID="$session_id"
+  export PAARTH_BACKEND="local"
+
+  omni_ok "launching claude via local backend ($ANTHROPIC_BASE_URL)"
+  exec claude "$@"
+}
+
+# ── branch: direct Anthropic ─────────────────────────────────────────────────
+try_anthropic() {
+  omni_info "attempting direct Anthropic backend"
+  clear_backend_env
+
+  local have_api_key=0 have_oauth=0
+  [[ -n "${ANTHROPIC_API_KEY:-}" ]] && have_api_key=1
+  [[ -f "$HOME/.claude/.credentials.json" ]] && have_oauth=1
+  if [[ "$have_api_key" -eq 0 && "$have_oauth" -eq 0 ]]; then
+    omni_warn "no ANTHROPIC_API_KEY and no Claude Code OAuth credentials found — skipping direct Anthropic branch"
+    return 1
+  fi
+
+  # Reachability check only (no authenticated call — avoids spending real
+  # tokens on every launch attempt and avoids inventing an unconfirmed
+  # Anthropic "validate key" endpoint; see header note).
+  if ! curl -sS -m 5 -o /dev/null "https://api.anthropic.com/" 2>/dev/null; then
+    omni_warn "no internet reachability to Anthropic — skipping direct Anthropic branch"
+    return 1
+  fi
+
+  local session_id
+  session_id="$(gen_uuid)"
+  export PAARTH_SESSION_ID="$session_id"
+  export PAARTH_BACKEND="anthropic"
+  unset ANTHROPIC_BASE_URL 2>/dev/null || true
+  unset ANTHROPIC_CUSTOM_HEADERS 2>/dev/null || true
+
+  omni_ok "launching claude via direct Anthropic backend"
+  exec claude "$@"
+}
+
+# ── ladder (I1) ───────────────────────────────────────────────────────────────
+try_omni "$@" && exit 0
+try_local "$@" && exit 0
+try_anthropic "$@" && exit 0
+
+omni_err "no usable backend: omni gateway not ready, no local proxy reachable, and no valid direct Anthropic credentials."
+omni_err "Fix one of:"
+omni_err "  omni:       paarth-omni doctor          (diagnose the gateway)"
+omni_err "  local:      paarth-switch to <model>     (switch to a local model proxy)"
+omni_err "  anthropic:  export ANTHROPIC_API_KEY=... (use your Anthropic subscription/API key)"
+exit 1

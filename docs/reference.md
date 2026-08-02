@@ -2,13 +2,15 @@
 
 Every capability, every file. If you're new, start with the [README](../README.md) — this page is the manual you come back to.
 
-[Skills](#skills) · [CLI tools](#cli-tools) · [Agents](#specialist-agents) · [Hooks](#hooks) · [Memory-OS](#memory-os) · [Routing brain](#the-routing-brain) · [Token savings](#how-it-saves-tokens) · [Cost guard](#cost-guard) · [Org policy](#org-policy) · [Platforms](#platform-support) · [Bundles](#optional-bundles) · [Layout](#where-things-live) · [Versions](#version-history)
+`install.sh` packages the OmniRoute runtime at `~/.local/share/paarth/adapters/omniroute` so the installed CLIs and SessionStart hook do not depend on a source checkout.
+
+[Skills](#skills) · [CLI tools](#cli-tools) · [Agents](#specialist-agents) · [Hooks](#hooks) · [Memory-OS](#memory-os) · [Routing brain](#the-routing-brain) · [Token savings](#how-it-saves-tokens) · [Cost guard](#cost-guard) · [OmniRoute](#omniroute-integration) · [Org policy](#org-policy) · [Platforms](#platform-support) · [Bundles](#optional-bundles) · [Layout](#where-things-live) · [Versions](#version-history)
 
 ---
 
 ## Skills
 
-Skills are the source of truth. The classifier composes them into chains; `paarth-compile` ships them to every platform. 56 skills, grouped:
+Skills are the source of truth. The classifier composes them into chains; `paarth-compile` ships them to every platform. 57 skills, grouped:
 
 **Routing & meta** — `paarth` (master entrypoint) · `paarth-learn-loop` (pattern promotion/decay) · `paarth-safety` (reversibility gate) · `paarth-switch` (model control) · `fable-parity` (top-tier discipline on cheaper models) · `dynamic-skills` (hot-reload) · `fanout` (parallel skills)
 
@@ -38,7 +40,7 @@ Skills are the source of truth. The classifier composes them into chains; `paart
 
 ## CLI tools
 
-33 command-line tools, each a real executable installed to `~/.local/bin/`.
+35 command-line tools, each a real executable installed to `~/.local/bin/`.
 
 > If a `paarth-*` command isn't found after install, `~/.local/bin` isn't on your `PATH`. Add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile — `install.sh` warns about this but cannot edit your profile for you.
 
@@ -201,10 +203,69 @@ Every session is distilled into memory-os entries (summary, decisions, correctio
 |---|---|
 | `paarth-cost [today\|week\|all]` | Real Anthropic spend, grouped by model, with a coach note. `--json`. |
 | `paarth-cost-alerts` | Fires tiered budget alerts; drops `auto-downgrade.flag` near the limit. |
-| `paarth-switch` | Swap the active LLM backend: `list` · `to <model>` · `back` · `canary` · `status` · `auto on\|off`. |
+| `paarth-switch` | Swap the active LLM backend: `list` · `to <model\|omni>` · `back` · `canary` · `status` · `env` · `auto on\|off`. |
 | `paarth-verbosity` | Output-token shaper (see [How it saves tokens](#how-it-saves-tokens)). |
 
 At 90% of budget, `auto-fallback` proposes Opus → Sonnet → Haiku, or hands off to a local model via the `free-claude-code` proxy on port 18082.
+
+---
+
+## OmniRoute Integration
+
+Phase 1A adds `omni` as a third `paarth-switch` backend mode, alongside the existing `anthropic` and `local` modes. In `omni` mode, Claude Code talks to a locally-run OmniRoute gateway instead of directly to Anthropic — the gateway holds a provider ladder (subscription → API key → free cloud coders → local Ollama) and falls through to the next rung only when the one above becomes unavailable, giving Claude Code a "never-stop" floor instead of a single point of failure. `paarth-switch`'s existing file-presence mode detection is extended with one sentinel file (`~/.paarth/omni/enabled`), not a new enum value.
+
+**I2 replay-honesty guarantee.** OmniRoute's SSE replay behavior is configured to satisfy invariant I2 (`architecture/HLD-omniroute.md` §2, gate G1 — **PASS**), whose public guarantee reads exactly:
+
+> *While the gateway is healthy: retryable provider failures detected before response streaming begins are handled transparently through the ladder. Once any response bytes or tool-use blocks have reached Claude Code, a provider failure surfaces as a failed turn and is never silently replayed. If the gateway process dies, the singleton supervisor restores it on the same endpoint and running sessions resume on their next request; if restoration fails, sessions are degraded until relaunch. At launch, `paarth-code` walks the ladder. Nothing fails silently. The only unrecoverable state is no gateway + no internet + no local model.*
+
+Concretely: `STREAM_RECOVERY_ENABLED` holds the opening SSE window for 750ms (a genuine pre-commit boundary) and retries invisibly only within that window; the separate `STREAM_RECOVERY_MIDSTREAM_ENABLED` flag — the only path to any post-commit retry — is forced `false`.
+
+**I3 — `paarth-code` is the only supported launcher in omni mode.** `paarth-switch env` remains available for debugging but prints `UNMANAGED LAUNCH: no supervision, no session registration, no fallback ladder, no budget enforcement.` when used in omni mode — never use it as an omni-mode launch path.
+
+### Setup prerequisites
+
+- The L2 "free" providers (`qoder`, `zai`, `zai-web`, `cerebras`, `deepseek`) require **real API keys** despite the "free" label. Configure their connections and exact model ids in `~/.paarth/omni/config.json`; Phase 1A deliberately refuses to provision while any required `provider_models` value is still `REPLACE_ME`. At runtime, `ensure-ready.sh` also blocks activation when every configured connection is inactive/quota-blocked or every matching catalog model lacks tool calling.
+- L3 (the offline floor) requires **Ollama genuinely running locally** — the `ollama-local` provider, pointed at `http://localhost:11434/v1`. This is distinct from the similarly-named `g4f-ollama`, which is a rate-limited (5 req/min), third-party **hosted** gateway to Ollama via g4f.space — not a connection to your own machine. Using `g4f-ollama` for L3 would silently break the offline-floor guarantee the first time that third party's free tier is exhausted or unreachable. (This corrects an earlier, incorrect assumption from a 2026-07-30 recon note, superseded 2026-08-01 — see `architecture/HLD-omniroute.md` §3, conflict #4, if cross-referencing old notes.)
+- OmniRoute 3.8.49 requires Node `>=22.22.2 <23` or `>=24 <27`; the installer pins the verified executable for both the CLI and its spawned server. Paarth keeps this gateway's database, generated secrets, environment, and sidecar sockets isolated under `~/.paarth/omni/`. Defaults are API `20128`, embed WebSocket `21131`, and live WebSocket `21132`; override them with `PAARTH_OMNI_PORT`, `PAARTH_OMNI_EMBED_WS_PORT`, and `PAARTH_OMNI_LIVE_WS_PORT` before running the adapter installer. All three must be distinct.
+
+### Basic usage
+
+```bash
+paarth-switch to omni       # requires personal-device attestation; refuses on
+                             # an employer-managed machine
+paarth-omni up               # start/rejoin supervisor, wait for gateway reachability,
+                              # provision idempotently, then require full readiness
+paarth-omni status            # gateway/readiness, alias resolution, route,
+                               # live session count, supervisor state
+paarth-omni doctor            # full diagnostic checklist, exit code = failure count
+paarth-omni combo cheap|dev   # live-repoint the paarth-active alias, no relaunch needed
+paarth-omni down [--force]    # stop supervisor+gateway; refuses with live
+                               # sessions unless --force
+paarth-switch env             # debug-only unmanaged exports; never exports
+                               # the manage-scoped routing credential
+```
+
+`paarth-code` — not a raw `claude` invocation — is the required launcher in omni mode: it runs the gateway readiness check, registers the session, and injects `PAARTH_SESSION_ID`/`PAARTH_BACKEND`/`ANTHROPIC_CUSTOM_HEADERS` before `exec`-ing `claude`. Launching `claude` directly skips all of that.
+
+### Known honesty limitations
+
+These are deliberate, documented tradeoffs — not bugs waiting to be fixed:
+
+- **`paarth-omni spend` always reports "unavailable".** OmniRoute's usage API has no timezone-scoped, per-day-per-combo query — no single route joins a specific combo/connection to a specific day at once. Reporting a number here would be a fabricated estimate presented as measured fact, so `paarth-omni spend` states the unavailability and the reason instead.
+- **The statusline never shows per-session data, only a global summary.** OmniRoute reads `X-Session-Id` for routing/session-affinity, but the header that reaches usage telemetry is the deliberately distinct `X-OmniRoute-Session-Id`, persisted to `call_logs.session_tag` — and no usage API route currently exposes that as a queryable filter, regardless of which header is sent. The statusline honestly shows `last global:`, never a fabricated per-session figure.
+
+### Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Gateway shows `DOWN` in `status` | Gateway process not responding on its port | Run `paarth-omni doctor` for the specific failing check |
+| Unauthenticated `/api/health` returns HTTP 401 / `AUTH_001` | API-key enforcement is active; this still proves the process is reachable | Use `paarth-omni doctor` for the authenticated readiness result; do not disable `REQUIRE_API_KEY` |
+| `up` reports unresolved `provider_models` | The dedicated OmniRoute database has no authenticated provider/model mapping yet | Authenticate the required providers in the dashboard, copy exact tool-capable model ids from the authenticated catalog into `~/.paarth/omni/config.json`, then rerun `paarth-omni up` |
+| Gateway log reports ports 20131/20132 already in use | An older config predates dedicated sidecar ports or another process owns them | Rerun `adapters/omniroute/install.sh` to reconcile defaults, or set distinct `PAARTH_OMNI_EMBED_WS_PORT` / `PAARTH_OMNI_LIVE_WS_PORT` values |
+| `doctor`/`ensure-ready` reports `alias_shadowed` | A higher-priority `model_combo_mappings` pattern is intercepting `paarth-active` before it's reached | Inspect mappings directly via the OmniRoute dashboard/CLI, in priority order |
+| `doctor`/`ensure-ready` reports `alias_misrouted` | The `paarth-active` mapping resolves, but points at the wrong combo | Repoint via `paarth-omni combo cheap\|dev`, or inspect the mapping directly |
+| `status` shows `restart_cap: REACHED` | Too many supervisor restarts in the last hour | Wait for the `next_retry_at` shown in `status`, or run `paarth-omni up` after explicit repair to reset the cap |
+| `status` shows `gateway: FORCE-STOPPED (shutdown marker present)` | `paarth-omni down` was run (or force-stopped), or a later `up` failed readiness | Run `paarth-omni up` after fixing the reported prerequisite. A process-bound startup marker permits that attempt; the shutdown marker is cleared only after readiness passes |
 
 ---
 
@@ -220,7 +281,7 @@ At 90% of budget, `auto-fallback` proposes Opus → Sonnet → Haiku, or hands o
 
 | | Claude Code | Cursor | Codex | Copilot | Continue | Windsurf | Gemini | Aider | Antigravity |
 |---|---|---|---|---|---|---|---|---|---|
-| **Skills routed** | 56 | `.mdc` | `AGENTS.md` | inline | rules | rules | skills | `CONVENTIONS.md` | rules |
+| **Skills routed** | 57 | `.mdc` | `AGENTS.md` | inline | rules | rules | skills | `CONVENTIONS.md` | rules |
 | **Safety** | 9 hooks | self-polices | self-polices | self-polices | self-polices | self-polices | self-polices | self-polices | self-polices |
 | **Learning loop** | ✅ | reads store | reads store | reads store | reads store | reads store | reads store | reads store | reads store |
 | **Cost tracker** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -246,11 +307,11 @@ Enable at install time: `bash install-universal.sh --with-video --with-free-llm 
 
 ```
 PAARTH/
-├── bin/            33 CLI tools + the memory-os MCP server (installed to ~/.local/bin/)
-├── skills/         56 skills (the source of truth)
+├── bin/            35 CLI tools + the memory-os MCP server (installed to ~/.local/bin/)
+├── skills/         57 skills (the source of truth)
 ├── agents/         6 specialist agent personas
 ├── hooks/          9 Claude Code lifecycle hooks (+ 3 helper scripts)
-├── adapters/       9 IDE rule generators + _shared memory-os lib
+├── adapters/       9 IDE rule generators + _shared memory-os lib + OmniRoute runtime
 ├── commands/       9 slash-command dispatchers
 ├── schemas/        5 JSON Schemas — skill · agent · hooks · manifest · install-state
 ├── manifests/      install-modules.json — what gets installed where
@@ -290,6 +351,7 @@ Schema contracts back it: `paarth-validate` checks every skill, agent, and hook 
 2. **Vector-on-by-default decision** — once `bench --real` data accumulates across machines, decide whether semantic recall ships enabled.
 3. **Copilot/Antigravity graduation** — both adapters are experimental pending upstream MCP support; revisit quarterly.
 4. **Windows support** — `cron_install` and the shell adapters assume POSIX; the Python server is already portable.
+5. **OmniRoute Phase 1B/2** — Phase 1A ships flat `priority`-strategy combos for `paarth-dev`/`paarth-cheap`. OmniRoute natively supports nested combos (`compositeTiers`/`fallbackTier`) and a `context-optimized` routing strategy — both confirmed available, not just planned — but Phase 1A deliberately defers using them for simplicity on the first ship; that richer nested/context-fit routing is Phase 2, not a limitation of OmniRoute itself. Phase 1B (budget automation, hooking into the existing `paarth-cost-alerts` brake) requires its own approval and a one-real-working-day-live gate on Phase 1A first.
 
 ---
 

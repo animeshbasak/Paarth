@@ -4,9 +4,18 @@
 # Subcommands:
 #   list                       Show available local models (Ollama, LM Studio, llama.cpp)
 #   to <model>                 Switch Claude Code to free-claude-code proxy + chosen model
-#   back                       Restore Anthropic API mode
+#   to omni                    Switch to the OmniRoute local-gateway backend (I14: requires
+#                               one-time personal-device attestation per hostname — refuses
+#                               on managed/employer machines and on non-interactive stdin)
+#   back                       Restore Anthropic API mode; also clears the omni sentinel if
+#                               set (I16: sentinel-only — never touches the omni
+#                               gateway/supervisor/registry, even with live sessions)
 #   auto on|off                Toggle auto-fallback flag
 #   status                     Show current proxy/model/auto state + last canary
+#                               (omni sentinel takes precedence over local/anthropic, per
+#                               file-presence convention — see architecture/LLD-omniroute.md §3)
+#   env                        Print debug-only launch exports for the current mode;
+#                               unmanaged and never a substitute for paarth-code
 #   canary <model> --depth=N   Run N-step tool-call sanity test against proxy
 #   help                       Show this help text
 #
@@ -18,8 +27,14 @@
 #   auto-fallback.flag    — contents "on" or "off"
 #   canary-last.json      — most recent canary result
 #   anthropic-key.bak     — back-up of ANTHROPIC_API_KEY when switching to local
+#   omni/enabled           — empty sentinel file; presence = omni mode (see adapters/omniroute/lib.sh)
+#   omni/config.json        — host_allowlist / personal_device_attested (I14), among others
 #
 # All file writes use flock + atomic temp-rename (pattern from hooks/paarth-tracker.sh).
+#
+# I3: bin/paarth-code (not this script, and never a raw `claude` invocation) is the ONLY
+# supported launcher once omni mode is enabled — this script only flips the sentinel/state
+# that `paarth-code` and `paarth-omni status` read.
 
 set -euo pipefail
 
@@ -39,6 +54,30 @@ MODELS_TTL_SECONDS=3600  # refresh local-models.json if older than 1 hour
 
 mkdir -p "$STATE_DIR"
 touch "$LOCK_FILE"
+
+# ── omni adapter (I5: reuse the ONE shared platform adapter, don't reimplement) ─
+# adapters/omniroute/lib.sh sets OMNI_HOME/OMNI_CONFIG/OMNI_CONFIG_LOCK etc. and is
+# sourced defensively — if it's ever missing, fall back to the same defaults it
+# would have set, so `list`/`canary`/etc keep working even without the omni slice.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OMNI_ADAPTER_DIR=""
+for candidate in \
+  "${PAARTH_OMNI_ADAPTER_DIR:-}" \
+  "$SCRIPT_DIR/../adapters/omniroute" \
+  "$SCRIPT_DIR/../share/paarth/adapters/omniroute" \
+  "${XDG_DATA_HOME:-$HOME/.local/share}/paarth/adapters/omniroute"; do
+  if [[ -n "$candidate" && -f "$candidate/lib.sh" ]]; then
+    OMNI_ADAPTER_DIR="$(cd "$candidate" && pwd)"
+    break
+  fi
+done
+if [[ -n "$OMNI_ADAPTER_DIR" ]]; then
+  # shellcheck source=../adapters/omniroute/lib.sh
+  source "$OMNI_ADAPTER_DIR/lib.sh"
+fi
+OMNI_HOME="${OMNI_HOME:-$HOME/.paarth/omni}"
+OMNI_CONFIG="${OMNI_CONFIG:-$OMNI_HOME/config.json}"
+OMNI_CONFIG_LOCK="${OMNI_CONFIG_LOCK:-$OMNI_HOME/config.lock}"
 
 log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$LOG_FILE" 2>/dev/null || true
@@ -83,9 +122,13 @@ USAGE
 COMMANDS
   list                          List detected local models (ollama / lmstudio / llama.cpp)
   to <model>                    Switch to free-claude-code proxy with given local model
-  back                          Restore Anthropic API mode
+  to omni                       Switch to the OmniRoute local-gateway backend (requires
+                                 one-time personal-device attestation per hostname, I14)
+  back                          Restore Anthropic API mode; clears the omni sentinel too
+                                 (sentinel-only — never stops a live omni gateway, I16)
   auto on|off                   Toggle auto-fallback (~/.paarth/auto-fallback.flag)
   status                        Show current proxy / model / auto / last canary
+  env                           Print debug-only launch exports for current mode
   canary <model> --depth=N      Run N-step (Read->Edit->Bash) sanity test
   help                          Show this help
 
@@ -93,7 +136,33 @@ NOTES
   * Free-claude-code proxy port: 18082 (NOT 8082).
   * After switch, restart Claude Code to pick up new env.
   * State lives in ~/.paarth/, NEVER ~/.claude/.
+  * Once "to omni" is enabled, bin/paarth-code is the ONLY supported launcher (I3) —
+    it runs the full readiness + fallback ladder; a raw `claude` invocation will not.
 EOF
+}
+
+# ── subcommand: env (debug-only unmanaged launch surface) ───────────────────
+cmd_env() {
+  echo "UNMANAGED LAUNCH: no supervision, no session registration, no fallback ladder, no budget enforcement." >&2
+  echo "Debugging only; use paarth-code for real sessions." >&2
+  if [[ -f "$OMNI_HOME/enabled" ]]; then
+    command -v jq >/dev/null 2>&1 || { echo "jq is required for omni mode" >&2; exit 1; }
+    [[ -f "$OMNI_CONFIG" ]] || { echo "omni config missing: $OMNI_CONFIG" >&2; exit 1; }
+    local host port client_key
+    host="$(jq -r '.security_overrides.HOST // "127.0.0.1"' "$OMNI_CONFIG")"
+    port="$(jq -r '.port // 20128' "$OMNI_CONFIG")"
+    client_key="$(jq -r '.client_api_key // empty' "$OMNI_CONFIG")"
+    [[ -n "$client_key" ]] || { echo "omni client key missing; run: paarth-omni up" >&2; exit 1; }
+    printf 'export ANTHROPIC_BASE_URL=%q\n' "http://${host}:${port}"
+    printf 'export ANTHROPIC_MODEL=%q\n' "paarth-active"
+    printf 'export ANTHROPIC_AUTH_TOKEN=%q\n' "$client_key"
+    return 0
+  fi
+  if [[ -f "$ENV_FILE" ]]; then
+    sed -n '/^[A-Za-z_][A-Za-z0-9_]*=/s/^/export /p' "$ENV_FILE"
+    return 0
+  fi
+  echo "mode is anthropic; no proxy environment overrides"
 }
 
 # ── refresh local-models.json ────────────────────────────────────────────────
@@ -195,12 +264,90 @@ cmd_list() {
     done
 }
 
-# ── subcommand: to <model> ───────────────────────────────────────────────────
+# ── subcommand: to omni (I14 personal-device attestation) ───────────────────
+cmd_to_omni() {
+  declare -F omni_with_lock >/dev/null 2>&1 || {
+    echo "OmniRoute adapter runtime is missing. Reinstall PAARTH." >&2
+    exit 1
+  }
+  if [[ ! -f "$OMNI_CONFIG" ]]; then
+    echo "OmniRoute is not installed yet. Run: adapters/omniroute/install.sh" >&2
+    exit 1
+  fi
+  command -v jq >/dev/null 2>&1 || { echo "jq is required for omni mode" >&2; exit 1; }
+
+  local hostname
+  hostname="$(hostname 2>/dev/null || uname -n 2>/dev/null || echo "unknown-host")"
+
+  local already_attested
+  already_attested="$(jq -r --arg h "$hostname" \
+    '((.personal_device_attested // false) == true) and (((.host_allowlist // []) | index($h)) != null)' \
+    "$OMNI_CONFIG" 2>/dev/null || echo "false")"
+
+  if [[ "$already_attested" != "true" ]]; then
+    if [[ ! -t 0 ]]; then
+      echo "Refusing to enable omni mode: personal-device attestation (I14) requires an" >&2
+      echo "interactive prompt and stdin is not a TTY. Run 'paarth-switch to omni' from an" >&2
+      echo "interactive terminal to confirm this is a personal, non-employer-managed machine." >&2
+      exit 1
+    fi
+
+    echo "OmniRoute (omni mode) runs a local LLM gateway process on this machine."
+    echo "This must ONLY be enabled on a personal device that is NOT managed by an"
+    echo "employer or organization (I14)."
+    local confirm=""
+    read -r -p "Confirm this is a personal, non-employer-managed machine (type 'yes'): " confirm || confirm=""
+    if [[ "$confirm" != "yes" ]]; then
+      echo "Attestation declined — omni mode NOT enabled." >&2
+      exit 1
+    fi
+
+    local ts script
+    ts="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    script="$(mktemp)"
+    cat > "$script" <<SCRIPT
+set -euo pipefail
+tmp="\$(mktemp "$OMNI_CONFIG.XXXXXX")"
+jq --arg h "$hostname" --arg ts "$ts" \\
+  '.personal_device_attested = true
+   | .personal_device_attested_at = \$ts
+   | .host_allowlist = ((.host_allowlist // []) + [\$h] | unique)' \\
+  "$OMNI_CONFIG" > "\$tmp"
+mv "\$tmp" "$OMNI_CONFIG"
+chmod 600 "$OMNI_CONFIG"
+SCRIPT
+    if ! omni_with_lock "$OMNI_CONFIG_LOCK" bash "$script"; then
+      rm -f "$script"
+      echo "failed to record personal-device attestation" >&2
+      exit 1
+    fi
+    rm -f "$script"
+    log "omni personal-device attestation recorded for host=$hostname"
+  fi
+
+  mkdir -p "$OMNI_HOME"
+  : > "$OMNI_HOME/enabled"
+  log "switched to omni mode (host=$hostname)"
+
+  echo "switched to omni mode"
+  echo "wrote: $OMNI_HOME/enabled"
+  echo "This machine is attested for omni mode (host=$hostname)."
+  echo "bin/paarth-code is the ONLY supported launcher in omni mode (I3) — launching"
+  echo "'claude' directly bypasses gateway routing, session tracking, and fallback."
+  echo "Run 'paarth-code' to start a managed session, or 'paarth-omni up' to start the gateway now."
+}
+
+# ── subcommand: to <model|omni> ──────────────────────────────────────────────
 cmd_to() {
   local model="${1:-}"
   if [[ -z "$model" ]]; then
-    echo "Usage: paarth-switch to <model>" >&2
+    echo "Usage: paarth-switch to <model|omni>" >&2
     exit 1
+  fi
+
+  if [[ "$model" == "omni" ]]; then
+    cmd_to_omni
+    return $?
   fi
 
   # back up ANTHROPIC_API_KEY if set & not already backed up
@@ -224,15 +371,39 @@ PAARTH_LOCAL_MODEL=${model}
 
 # ── subcommand: back ─────────────────────────────────────────────────────────
 cmd_back() {
+  local had_omni=0
+  if [[ -f "$OMNI_HOME/enabled" ]]; then
+    had_omni=1
+    rm -f "$OMNI_HOME/enabled"
+    log "removed omni sentinel ($OMNI_HOME/enabled) — future launches only, per I16"
+  fi
+
   if [[ -f "$ENV_FILE" ]]; then
     rm -f "$ENV_FILE"
     log "removed $ENV_FILE — restored Anthropic mode"
     echo "restored Anthropic API mode (removed $ENV_FILE)"
-  else
+  elif [[ "$had_omni" -eq 0 ]]; then
     echo "already in Anthropic mode (no $ENV_FILE)"
   fi
   if [[ -f "$KEY_BACKUP" ]]; then
     echo "Note: backed-up ANTHROPIC_API_KEY at $KEY_BACKUP — re-export manually if needed."
+  fi
+
+  if [[ "$had_omni" -eq 1 ]]; then
+    echo "omni sentinel removed ($OMNI_HOME/enabled) — this affects 'paarth-switch status' display only (I16)."
+    local live=0
+    if [[ -f "$OMNI_CONFIG" ]] && command -v jq >/dev/null 2>&1 && declare -F omni_gc_sessions >/dev/null 2>&1; then
+      omni_gc_sessions 2>/dev/null || true
+      live="$(omni_live_session_count 2>/dev/null || echo 0)"
+    fi
+    if [[ "$live" -gt 0 ]]; then
+      echo "NOTE: $live verified-live omni session(s) are still running. The gateway/supervisor/"
+      echo "registry are left untouched (I16 — 'back' never tears them down). Use 'paarth-omni"
+      echo "down' explicitly (add --force if needed) to stop them."
+    else
+      echo "The gateway/supervisor, if running, are left untouched by 'back' — use 'paarth-omni"
+      echo "down' to stop them explicitly."
+    fi
   fi
 }
 
@@ -260,8 +431,20 @@ cmd_auto() {
 }
 
 # ── subcommand: status ───────────────────────────────────────────────────────
+omni_status_port() {
+  local p=""
+  if command -v jq >/dev/null 2>&1 && [[ -f "$OMNI_CONFIG" ]]; then
+    p="$(jq -r '.port // empty' "$OMNI_CONFIG" 2>/dev/null || echo "")"
+  fi
+  [[ -n "$p" && "$p" != "null" ]] && echo "$p" || echo "20128"
+}
+
 cmd_status() {
-  if [[ -f "$ENV_FILE" ]]; then
+  if [[ -f "$OMNI_HOME/enabled" ]]; then
+    echo "proxy: http://127.0.0.1:$(omni_status_port)"
+    echo "model: paarth-active"
+    echo "mode:  omni"
+  elif [[ -f "$ENV_FILE" ]]; then
     local model
     model=$(grep -E '^PAARTH_LOCAL_MODEL=' "$ENV_FILE" | cut -d= -f2- || echo "?")
     echo "proxy: $PROXY_URL"
@@ -426,6 +609,7 @@ case "$cmd" in
   back)    cmd_back "$@" ;;
   auto)    cmd_auto "$@" ;;
   status)  cmd_status "$@" ;;
+  env)     cmd_env "$@" ;;
   canary)  cmd_canary "$@" ;;
   help|-h|--help) print_help ;;
   *)
