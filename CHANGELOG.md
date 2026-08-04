@@ -4,7 +4,9 @@ All notable changes to PAARTH (formerly SuperAgent, renamed in v4.0.0) are docum
 
 ---
 
-## Unreleased
+## v4.1.0 — 2026-08-04 (Honest numbers, tighter state)
+
+A release about not lying to you. Unknown costs now say so instead of rendering as `$0.00`, state files are locked down to their intended permissions, and the one architecture PAARTH explored and rejected is documented rather than quietly dropped.
 
 ### Changed
 

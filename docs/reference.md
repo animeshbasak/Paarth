@@ -313,3 +313,4 @@ Schema contracts back it: `paarth-validate` checks every skill, agent, and hook 
 | [**v3.5 CI matrix**](../CHANGELOG.md) (Jul 2026) | Shell suite + 196 memory tests on ubuntu/macos, and the routing bench hard gate, run on every PR. |
 | [**v3.6 Income pack**](../CHANGELOG.md) (Jul 2026) | 20 `income:*` skills — marketing, sales, startup, creator, and a dev income trio. [Provenance →](ATTRIBUTION.md) |
 | [**v4.0 PAARTH**](../CHANGELOG.md#v400--2026-07-04-paarth--the-rebrand) (Jul 2026) | PAARTH rebrand — full clean rename (`superagent-*`→`paarth-*`, no aliases), new hero, README overhaul. |
+| [**v4.1 Honest numbers**](../CHANGELOG.md#v410--2026-08-04-honest-numbers-tighter-state) (Aug 2026) | Costs carry their provenance instead of showing a fake `$0.00`; `paarth-doctor` audits and repairs `~/.paarth` permissions; the OmniRoute gateway design is archived with its lessons. |

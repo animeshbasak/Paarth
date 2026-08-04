@@ -13,7 +13,7 @@ A free, open-source layer that installs *under* the AI tool you already use — 
 You keep working exactly as before. PAARTH works underneath.
 
 [![Stars](https://img.shields.io/github/stars/animeshbasak/Paarth?style=social)](https://github.com/animeshbasak/Paarth)
-[![Version](https://img.shields.io/badge/v4.0.0-shipped-blueviolet)](https://github.com/animeshbasak/Paarth/releases/tag/v4.0.0)
+[![Version](https://img.shields.io/badge/v4.1.0-shipped-blueviolet)](https://github.com/animeshbasak/Paarth/releases/tag/v4.1.0)
 [![CI](https://github.com/animeshbasak/Paarth/actions/workflows/ci.yml/badge.svg)](https://github.com/animeshbasak/Paarth/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 [![Tests](https://img.shields.io/badge/tests-196%20green-brightgreen)](#receipts)

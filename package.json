@@ -1,6 +1,6 @@
 {
   "name": "paarth",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "Self-improving Claude Code router with learning loop, full hook lifecycle, and cost-aware routing.",
   "scripts": {
     "test": "python3 test/run-ci.py",
