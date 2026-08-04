@@ -71,7 +71,7 @@ Skills are the source of truth. The classifier composes them into chains; `paart
 | Tool | What it does |
 |---|---|
 | `paarth-install-state` | Manifest-driven install fingerprint: `adopt` · `doctor` · `repair`. Knows what PAARTH put where. |
-| `paarth-doctor` | Wrapper for `install-state doctor` — diagnoses drift between the repo and your install. |
+| `paarth-doctor` | Diagnoses drift between the repo and your install, and audits `~/.paarth` permissions (files `0600`, dirs `0700`). `--fix-perms` repairs the drift it reports — `chmod` only, never deletes. `--json`. |
 | `paarth-repair` | Wrapper for `install-state repair` — restores drifted or missing installed files. |
 
 ### Autonomy & data
@@ -199,7 +199,7 @@ Every session is distilled into memory-os entries (summary, decisions, correctio
 
 | Tool | What it does |
 |---|---|
-| `paarth-cost [today\|week\|all]` | Real Anthropic spend, grouped by model, with a coach note. `--json`. |
+| `paarth-cost [today\|week\|all]` | Real Anthropic spend, grouped by model, with a coach note. Every figure carries its provenance — **measured** (real token counts), **estimated** (named approximation), or **unavailable** (absent, never rendered as `$0.00`). `--json`. |
 | `paarth-cost-alerts` | Fires tiered budget alerts; drops `auto-downgrade.flag` near the limit. |
 | `paarth-switch` | Swap the active LLM backend: `list` · `to <model>` · `back` · `canary` · `status` · `auto on\|off`. |
 | `paarth-verbosity` | Output-token shaper (see [How it saves tokens](#how-it-saves-tokens)). |

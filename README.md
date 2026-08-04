@@ -41,7 +41,7 @@ Five jobs, all automatic after one install:
 | 🧭 | **Picks the right playbook** | Type `/paarth fix the dark mode bug` and your AI follows a proven debugging checklist instead of improvising. **56 skills**, chosen by a router that learns which ones work. |
 | 🧠 | **Remembers** | Decisions and corrections survive between sessions *and between tools*. Ask "how do we round billing amounts?" next month, get the answer your team agreed on. |
 | 🛑 | **Stops disasters** | A safety gate blocks `rm -rf`, force-pushes, database drops, and `.env` edits *before* they execute. |
-| 💰 | **Watches your bill** | Real daily spend, tiered budget alerts, and automatic fallback to a free local model when you hit the 4 PM rate limit. |
+| 💰 | **Watches your bill** | Real daily spend — every figure labelled *measured* or *estimated*, never a fake `$0.00` — tiered budget alerts, and automatic fallback to a free local model when you hit the 4 PM rate limit. |
 | 🔌 | **One setup, nine tools** | Write your rules once; PAARTH compiles them natively for Claude Code, Cursor, Copilot, Gemini, Windsurf, Codex, Continue, Aider, and Antigravity. |
 
 No server. No account. No telemetry. Every capability is a readable file on your machine — nothing is magic.
@@ -63,7 +63,7 @@ Then, in your editor or any shell:
 /paarth fix the dark mode bug                       # Claude Code: routes to a skill chain
 paarth-classify "design the API for comments"       # same router, from any shell
 paarth-cost today                                   # your real Anthropic spend
-paarth-doctor                                       # verify the install is intact
+paarth-doctor                                       # verify the install + state file permissions
 ```
 
 <details>
@@ -157,7 +157,7 @@ PROMPTS 59   PASS 59   FAIL 0   AVG 0.998
 HARD GATE: PASS  (avg >= 0.90, fails <= 2)
 
 $ ls test/test-*.sh | wc -l
-84
+86
 
 $ paarth-aidefence list | wc -l
 58           # injection + PII patterns
