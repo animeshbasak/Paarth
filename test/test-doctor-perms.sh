@@ -9,12 +9,28 @@ DOCTOR="$SCRIPT_DIR/../bin/paarth-doctor"
 TMPSTATE=$(mktemp -d)
 trap 'rm -rf "$TMPSTATE"' EXIT
 STATE="$TMPSTATE/.paarth"
-mkdir -p "$STATE/cost" "$STATE/brain"
+ROOT="$TMPSTATE/install-root"
+mkdir -p "$STATE/cost" "$STATE/brain" "$ROOT"
 echo '{"daily_usd":20}' > "$STATE/cost/budget.json"
 echo '{}' > "$STATE/brain/routes.jsonl"
 
 fail() { echo "FAIL: $*"; exit 1; }
-doctor() { PAARTH_STATE_DIR="$STATE" "$DOCTOR" "$@"; }
+
+# paarth-doctor ORs two verdicts into one exit code: install drift AND state
+# permissions. Adopt a throwaway install root so the install half is a
+# deterministic 0 and the exit code reflects only the half this test controls.
+# Without this the suite passes on a dev box that happens to have a healthy
+# install and fails on every fresh CI checkout.
+python3 "$SCRIPT_DIR/../bin/paarth-install-state" adopt --root "$ROOT" >/dev/null 2>&1 \
+  || fail "could not adopt a throwaway install root"
+
+doctor() { PAARTH_STATE_DIR="$STATE" "$DOCTOR" --root "$ROOT" "$@"; }
+
+# `stat -f` is "file mode" on BSD but "file-system status" on GNU coreutils, where
+# it partially succeeds — printing a filesystem dump to stdout AND exiting non-zero,
+# so a `-f`-first fallback concatenates garbage onto the mode. GNU first is safe:
+# BSD's `stat -c` exits non-zero with empty stdout.
+mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 
 # Deliberately loosen permissions the way real drift looks.
 chmod 755 "$STATE" "$STATE/cost" "$STATE/brain"
@@ -30,7 +46,7 @@ grep -q '0o755 (want 0o700)' <<<"$OUT" || fail "loose dir not reported"
 grep -q '0o644 (want 0o600)' <<<"$OUT" || fail "loose file not reported"
 
 # ── 2. Read-only by default — the audit must not have changed anything ─────
-MODE=$(stat -f '%Lp' "$STATE/cost" 2>/dev/null || stat -c '%a' "$STATE/cost")
+MODE=$(mode_of "$STATE/cost")
 [[ "$MODE" == "755" ]] || fail "audit without --fix-perms modified permissions ($MODE)"
 
 # ── 3. --fix-perms repairs, and a repaired tree exits zero ─────────────────
@@ -41,11 +57,11 @@ set -e
 grep -q 'repaired' <<<"$OUT" || fail "--fix-perms did not report repairs"
 
 for d in "$STATE" "$STATE/cost" "$STATE/brain"; do
-  MODE=$(stat -f '%Lp' "$d" 2>/dev/null || stat -c '%a' "$d")
+  MODE=$(mode_of "$d")
   [[ "$MODE" == "700" ]] || fail "dir $d is $MODE, want 700"
 done
 for f in "$STATE/cost/budget.json" "$STATE/brain/routes.jsonl"; do
-  MODE=$(stat -f '%Lp' "$f" 2>/dev/null || stat -c '%a' "$f")
+  MODE=$(mode_of "$f")
   [[ "$MODE" == "600" ]] || fail "file $f is $MODE, want 600"
 done
 
